@@ -1,0 +1,66 @@
+# Local-only proof stack. Run with: docker compose -p brc-identity -f compose.yaml ...
+# Every key below is a throwaway fixture scalar (2·G relay, 3·G service), never a real key.
+services:
+  rust:
+    image: rust@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+    environment:
+      RUSTUP_TOOLCHAIN: 1.100.0
+      DATABASE_URL: postgres://buzz:fixture@postgres:5432/buzz
+      REDIS_URL: redis://redis:6379
+    working_dir: /work
+    # Only the pinned buzz checkout and this directory are visible to build
+    # scripts, never the rest of the workspace.
+    volumes:
+      - ${BUZZ_SOURCE:-../../buzz}:/source/buzz:ro
+      - .:/source/identity:ro
+      - identity-build:/work
+      - identity-cargo:/usr/local/cargo
+    entrypoint: ["bash", "/source/identity/build.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: buzz
+      POSTGRES_PASSWORD: fixture
+      POSTGRES_DB: buzz
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U buzz"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  relay:
+    image: rust@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+    entrypoint: ["/work/buzz/target/debug/buzz-relay"]
+    volumes:
+      - identity-build:/work
+    ports:
+      - "127.0.0.1:56100:3000"
+    environment:
+      DATABASE_URL: postgres://buzz:fixture@postgres:5432/buzz
+      REDIS_URL: redis://redis:6379
+      RELAY_URL: ws://127.0.0.1:56100
+      BUZZ_BIND_ADDR: 0.0.0.0:3000
+      BUZZ_AUTO_MIGRATE: "true"
+      BUZZ_GIT_CONFORMANCE_PROBE: "false"
+      BUZZ_AUDIT_ENABLED: "false"
+      BUZZ_RELAY_PRIVATE_KEY: "0000000000000000000000000000000000000000000000000000000000000002"
+      BUZZ_MEMBERSHIP_SERVICE_KEYS: "127.0.0.1:56100=f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+volumes:
+  identity-build:
+  identity-cargo:

@@ -1,0 +1,184 @@
+# Bug registry stack (Komodo stack shape): its own PostgreSQL, the API and, per tenant/project, one
+# outbox worker, one containment worker and one jobs process. Rehearsed locally with
+# tests/e2e/rehearsal.compose.yaml on top; nothing here has been deployed.
+#
+# - Secrets (database password, service key, webhook secrets, GitLab and Graylog tokens) come from the
+#   stack environment, never from this file. A missing required value refuses to render.
+# - The database publishes no port and sits on an internal network.
+# - Migrations never run at start: `docker compose --profile ops run --rm migrate python migrate.py up`.
+# - The scope blocks below are placeholders. Copy one worker, containment and jobs block per real
+#   tenant/project with that scope's names and ports; never widen a process to two scopes.
+# - deploy/bind.py moves the processes' loopback listeners to REGISTRY_BIND_HOST so the proxy can reach
+#   the API and the monitoring network can scrape the workers. Ports stay unpublished.
+x-image: &image
+  image: ${REGISTRY_IMAGE:?set REGISTRY_IMAGE to the registry image built from deploy/Dockerfile}
+
+x-db-url: &db-url
+  REGISTRY_DATABASE_URL: postgresql://registry:${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in the stack environment}@db:5432/registry?connect_timeout=5
+
+x-worker: &worker
+  <<: *image
+  command: ["python", "deploy/bind.py", "outbox.py"]
+  networks: [registry-db, monitoring]
+  # The worker retries its database connection inside the process with bounded backoff, so a missing
+  # DB is not an exit. It exits non-zero only on a scope or configuration refusal, so it is retried
+  # three times and then left stopped instead of restarting in a loop.
+  restart: on-failure:3
+  depends_on: {db: {condition: service_healthy}}
+
+# Containment jobs, fan-outs and the scheduled deployment recheck. Without the GitLab compare settings
+# every ancestry fact stays unknown and so do the rows that depend on one.
+x-containment: &containment
+  <<: *image
+  command: ["python", "deploy/bind.py", "containment.py"]
+  networks: [registry-db, monitoring]
+  restart: on-failure:3
+  depends_on: {db: {condition: service_healthy}}
+
+# Inbox replay, retention purge and Graylog sweep. Retention periods are left unset on purpose: unset
+# means keep forever, and the periods are the user's decision. Tokens come from the stack environment.
+x-jobs: &jobs
+  <<: *image
+  command: ["python", "api/jobs.py"]
+  networks: [registry-db, monitoring, graylog-egress]
+  restart: on-failure:3
+  depends_on: {db: {condition: service_healthy}}
+
+services:
+  db:
+    image: postgres@sha256:93d55776e04376e19adb2733e3ccebb4392ee7dd86d8ff238503b30fe719c84f  # postgres:16-alpine
+    environment:
+      POSTGRES_USER: registry
+      POSTGRES_PASSWORD: ${REGISTRY_DB_PASSWORD:?set REGISTRY_DB_PASSWORD in the stack environment}
+      POSTGRES_DB: registry
+    volumes: [registry-pgdata:/var/lib/postgresql/data]
+    networks: [registry-db]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U registry -d registry"], interval: 2s, timeout: 3s, retries: 30}
+    restart: unless-stopped
+
+  # Explicit only: `docker compose --profile ops run --rm migrate python migrate.py up|status|down --to NAME`.
+  migrate:
+    <<: *image
+    profiles: ["ops"]
+    command: ["python", "migrate.py", "status"]
+    environment: {<<: *db-url}
+    networks: [registry-db]
+    restart: "no"
+    depends_on: {db: {condition: service_healthy}}
+
+  api:
+    <<: *image
+    command: ["python", "deploy/bind.py", "server.py"]
+    environment:
+      <<: *db-url
+      REGISTRY_BIND_HOST: "0.0.0.0"
+      REGISTRY_PORT: "56203"
+      REGISTRY_PATH_PREFIX: /bug-registry/
+      REGISTRY_RELAY_ORIGIN: ${REGISTRY_RELAY_ORIGIN:?set REGISTRY_RELAY_ORIGIN to the public relay origin clients sign for}
+      REGISTRY_RELAY_ADDRESS: ${REGISTRY_RELAY_ADDRESS:-}
+      REGISTRY_SERVICE_KEY: ${REGISTRY_SERVICE_KEY:?set REGISTRY_SERVICE_KEY in the stack environment}
+      REGISTRY_MEMBERSHIP_TIMEOUT: "1.0"
+      # Each contract source gets its own secret and scope; an empty secret answers 403 (fail closed).
+      REGISTRY_WEBHOOK_GITLAB: ${REGISTRY_WEBHOOK_GITLAB:-}
+      REGISTRY_WEBHOOK_GITLAB_TENANT: ${REGISTRY_WEBHOOK_GITLAB_TENANT:-}
+      REGISTRY_WEBHOOK_GITLAB_PROJECT: ${REGISTRY_WEBHOOK_GITLAB_PROJECT:-}
+      REGISTRY_WEBHOOK_N8N: ${REGISTRY_WEBHOOK_N8N:-}
+      REGISTRY_WEBHOOK_N8N_TENANT: ${REGISTRY_WEBHOOK_N8N_TENANT:-}
+      REGISTRY_WEBHOOK_N8N_PROJECT: ${REGISTRY_WEBHOOK_N8N_PROJECT:-}
+    # registry-db for its database, relay-proxy for the relay-origin proxy and the relay's private
+    # membership listener. Not published: only the proxy reaches it.
+    networks: [registry-db, relay-proxy]
+    restart: unless-stopped
+    depends_on: {db: {condition: service_healthy}}
+
+  worker-example-tenant-example-project:
+    <<: *worker
+    environment:
+      <<: *db-url
+      REGISTRY_TENANT_ID: example-tenant
+      REGISTRY_PROJECT_ID: example-project
+      REGISTRY_BIND_HOST: "0.0.0.0"
+      REGISTRY_METRICS_HOST: "0.0.0.0"
+      REGISTRY_METRICS_PORT: "56410"
+
+  worker-example-tenant-second-project:
+    <<: *worker
+    environment:
+      <<: *db-url
+      REGISTRY_TENANT_ID: example-tenant
+      REGISTRY_PROJECT_ID: second-project
+      REGISTRY_BIND_HOST: "0.0.0.0"
+      REGISTRY_METRICS_HOST: "0.0.0.0"
+      REGISTRY_METRICS_PORT: "56411"
+
+  containment-example-tenant-example-project:
+    <<: *containment
+    environment:
+      <<: *db-url
+      REGISTRY_TENANT_ID: example-tenant
+      REGISTRY_PROJECT_ID: example-project
+      REGISTRY_BIND_HOST: "0.0.0.0"
+      REGISTRY_CONTAINMENT_METRICS_HOST: "0.0.0.0"
+      REGISTRY_CONTAINMENT_METRICS_PORT: "56414"
+      RECHECK_INTERVAL_SECONDS: "300"
+
+  containment-example-tenant-second-project:
+    <<: *containment
+    environment:
+      <<: *db-url
+      REGISTRY_TENANT_ID: example-tenant
+      REGISTRY_PROJECT_ID: second-project
+      REGISTRY_BIND_HOST: "0.0.0.0"
+      REGISTRY_CONTAINMENT_METRICS_HOST: "0.0.0.0"
+      REGISTRY_CONTAINMENT_METRICS_PORT: "56415"
+      RECHECK_INTERVAL_SECONDS: "300"
+
+  jobs-example-tenant-example-project:
+    <<: *jobs
+    environment:
+      <<: *db-url
+      REGISTRY_TENANT_ID: example-tenant
+      REGISTRY_PROJECT_ID: example-project
+      REGISTRY_JOBS_METRICS_HOST: "0.0.0.0"
+      REGISTRY_JOBS_METRICS_PORT: "56412"
+      RECHECK_INTERVAL_SECONDS: "300"
+      REGISTRY_INBOX_REPLAY: ${REGISTRY_INBOX_REPLAY:-disabled}
+      REGISTRY_BUZZ_RECONCILE: disabled
+      REGISTRY_GRAYLOG_SWEEP: ${REGISTRY_GRAYLOG_SWEEP:-disabled}
+      REGISTRY_GRAYLOG_SETTLE_SECONDS: ${REGISTRY_GRAYLOG_SETTLE_SECONDS:-600}
+      REGISTRY_GRAYLOG_MAX_ROWS: ${REGISTRY_GRAYLOG_MAX_ROWS:-10000}
+      REGISTRY_GRAYLOG_WINDOW_SECONDS: ${REGISTRY_GRAYLOG_WINDOW_SECONDS:-300}
+      REGISTRY_GRAYLOG_URL: ${REGISTRY_GRAYLOG_URL:-}
+      REGISTRY_GRAYLOG_TOKEN: ${REGISTRY_GRAYLOG_TOKEN:-}
+      REGISTRY_GRAYLOG_STREAMS: ${REGISTRY_GRAYLOG_STREAMS:-}
+      REGISTRY_GRAYLOG_INITIAL: ${REGISTRY_GRAYLOG_INITIAL:-}
+      REGISTRY_GRAYLOG_STATE_FILE: ${REGISTRY_GRAYLOG_STATE_FILE:-}
+    volumes: [graylog-state:/state]
+
+  jobs-example-tenant-second-project:
+    <<: *jobs
+    environment:
+      <<: *db-url
+      REGISTRY_TENANT_ID: example-tenant
+      REGISTRY_PROJECT_ID: second-project
+      REGISTRY_JOBS_METRICS_HOST: "0.0.0.0"
+      REGISTRY_JOBS_METRICS_PORT: "56413"
+      RECHECK_INTERVAL_SECONDS: "300"
+      REGISTRY_INBOX_REPLAY: disabled
+      REGISTRY_BUZZ_RECONCILE: disabled
+      REGISTRY_GRAYLOG_SWEEP: disabled
+
+volumes:
+  registry-pgdata: {}
+  graylog-state: {}
+
+networks:
+  registry-db:
+    internal: true
+  monitoring:
+    internal: true
+  graylog-egress: {}
+  # Shared with the relay-origin proxy and the relay's private membership listener; the relay stack
+  # joins it as an external network under this name.
+  relay-proxy:
+    name: ${REGISTRY_RELAY_NETWORK:-bug-registry-relay-proxy}

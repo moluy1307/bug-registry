@@ -1,0 +1,31 @@
+{
+  "event": {
+    "id": "h_8a5f574b47b32f2d26ed564c569682bc5b7a2601b62f63b9f09c42bcf01e0020",
+    "replay_info": {
+      "query": "*",
+      "streams": [
+        "h_db951c962fa082c2d6162f9bfb9970d0eae8f3df6904d4f63c1a75856dd5e28e"
+      ],
+      "timerange_start": "2026-11-19T02:52:41.827Z",
+      "timerange_end": "2026-11-19T02:57:41.827Z"
+    }
+  },
+  "search": {
+    "messages": [
+      {
+        "message": {
+          "_id": "h_d7420c594187ff0e2b5a2c6ce254a44f4b86c5bf0394b89375df00a99ba88375",
+          "gl2_message_id": "h_2396cf4a05ba142296e2ac08a24fa72019c2ccd576920ade4224defa4905e36c",
+          "filebeat_container_name": "h_d0909958301af31e830cfca7bcfe55d948d3856624e68ccefad9d7a85978ac66",
+          "filebeat_container_labels_com_docker_compose_service": "h_d809203a08a2c3f99e972884ab75922c9f5348963ec2c2914a438efb36487325",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 0,
+          "level": "ERROR",
+          "timestamp": "2026-11-19T02:54:17.357Z",
+          "message": "message h_fd67d30edf2e64d8769941421f4446757924bf40efad4941de39e506c873cc4d"
+        }
+      }
+    ],
+    "total_results": 1
+  }
+}

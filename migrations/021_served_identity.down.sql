@@ -1,0 +1,15 @@
+DROP SEQUENCE human_observation_seq;
+DROP TABLE idempotency_keys;
+DROP TABLE inbox_identities;
+DROP INDEX inbox_status;
+DROP INDEX inbox_receipt;
+ALTER TABLE inbox
+ DROP COLUMN received_at,
+ DROP COLUMN content_hash,
+ DROP COLUMN identity_hash,
+ DROP COLUMN event_time_delta_s,
+ DROP COLUMN reason,
+ DROP COLUMN kind,
+ DROP COLUMN status,
+ DROP COLUMN receipt_id;
+DROP TABLE nip98_replay;

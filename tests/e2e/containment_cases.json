@@ -1,0 +1,149 @@
+{
+  "about": "Truth table for runbook.md section 'Deployment containment rule'. Times are abstract integers. facts: [deployed_commit, checked_commit, contains]; a missing pair is an unknown fact. expect: null means no row, else [state, reason].",
+  "cases": [
+    {
+      "name": "merged fix in the current deployment",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}],
+      "facts": [["c1", "m", true]],
+      "expect": ["deployed", null]
+    },
+    {
+      "name": "merged, only a pre-merge deployment and one post-merge deployment without the fix",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c0", "event_time": 5}, {"deployment_id": "2", "commit": "c1", "event_time": 20}],
+      "facts": [["c1", "m", false]],
+      "expect": ["not_deployed", null]
+    },
+    {
+      "name": "merged, no deployment since the merge",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c0", "event_time": 5}],
+      "facts": [["c0", "m", false]],
+      "expect": ["not_deployed", null]
+    },
+    {
+      "name": "reverted-only ingest with merged_at: deployed before the revert, revert deployed now",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "revert_commit": "r", "reverted_merged_at": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}, {"deployment_id": "2", "commit": "c2", "event_time": 40}],
+      "facts": [["c1", "m", true], ["c1", "r", false], ["c2", "m", true], ["c2", "r", true]],
+      "expect": ["rolled_back", null]
+    },
+    {
+      "name": "reverted-only ingest without any merge time",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "revert_commit": "r"}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}, {"deployment_id": "2", "commit": "c2", "event_time": 40}],
+      "facts": [["c1", "m", true], ["c1", "r", false], ["c2", "m", true], ["c2", "r", true]],
+      "expect": ["unknown", "merge_time_unknown"]
+    },
+    {
+      "name": "same as above after a late older merged event supplies the merge time",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "revert_commit": "r", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}, {"deployment_id": "2", "commit": "c2", "event_time": 40}],
+      "facts": [["c1", "m", true], ["c1", "r", false], ["c2", "m", true], ["c2", "r", true]],
+      "expect": ["rolled_back", null]
+    },
+    {
+      "name": "operator-repaired merge time anchors the window",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "revert_commit": "r", "operator_merged_at": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}, {"deployment_id": "2", "commit": "c2", "event_time": 40}],
+      "facts": [["c1", "m", true], ["c1", "r", false], ["c2", "m", true], ["c2", "r", true]],
+      "expect": ["rolled_back", null]
+    },
+    {
+      "name": "unknown merge time does not block deployed",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m"}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}],
+      "facts": [["c1", "m", true]],
+      "expect": ["deployed", null]
+    },
+    {
+      "name": "missing revert fact on the current deployment",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "revert_commit": "r", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}],
+      "facts": [["c1", "m", true]],
+      "expect": ["unknown", "current_undetermined"]
+    },
+    {
+      "name": "failed compare on the current deployment with an effective earlier one",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}, {"deployment_id": "2", "commit": "c2", "event_time": 30}],
+      "facts": [["c1", "m", true]],
+      "expect": ["unknown", "current_undetermined"]
+    },
+    {
+      "name": "earlier deployment in the window undetermined",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}, {"deployment_id": "2", "commit": "c2", "event_time": 30}],
+      "facts": [["c2", "m", false]],
+      "expect": ["unknown", "window_undetermined"]
+    },
+    {
+      "name": "two MRs, only one deployed",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m1", "merged_event_time": 10}, {"mr_id": "2", "gitlab_project_id": "g", "merge_commit": "m2", "merged_event_time": 12}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}],
+      "facts": [["c1", "m1", true], ["c1", "m2", false]],
+      "expect": ["not_deployed", null]
+    },
+    {
+      "name": "two MRs, one not contained decides even when the other fact is missing",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m1", "merged_event_time": 10}, {"mr_id": "2", "gitlab_project_id": "g", "merge_commit": "m2", "merged_event_time": 12}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}],
+      "facts": [["c1", "m2", false]],
+      "expect": ["not_deployed", null]
+    },
+    {
+      "name": "two MRs, one reverted after both were deployed",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m1", "merged_event_time": 10}, {"mr_id": "2", "gitlab_project_id": "g", "merge_commit": "m2", "revert_commit": "r2", "merged_event_time": 12}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}, {"deployment_id": "2", "commit": "c2", "event_time": 30}],
+      "facts": [["c1", "m1", true], ["c1", "m2", true], ["c1", "r2", false], ["c2", "m1", true], ["c2", "m2", true], ["c2", "r2", true]],
+      "expect": ["rolled_back", null]
+    },
+    {
+      "name": "revert of a revert through a superseding MR",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m1", "revert_commit": "r1", "merged_event_time": 10, "superseded_by": "2"}, {"mr_id": "2", "gitlab_project_id": "g", "merge_commit": "m2", "merged_event_time": 30}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 40}],
+      "facts": [["c1", "m1", true], ["c1", "r1", true], ["c1", "m2", true]],
+      "expect": ["deployed", null]
+    },
+    {
+      "name": "revert of a revert of a revert as a chain MR1 -> MR2 -> MR3",
+      "links": [
+        {"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m1", "revert_commit": "r1", "merged_event_time": 10, "superseded_by": "2"},
+        {"mr_id": "2", "gitlab_project_id": "g", "merge_commit": "m2", "revert_commit": "r2", "merged_event_time": 20, "superseded_by": "3"},
+        {"mr_id": "3", "gitlab_project_id": "g", "merge_commit": "m3", "merged_event_time": 30}
+      ],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 40}],
+      "facts": [["c1", "m3", true]],
+      "expect": ["deployed", null]
+    },
+    {
+      "name": "only unmerged or superseded links leave no row",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": null}, {"mr_id": "2", "gitlab_project_id": "g", "merge_commit": "m2", "merged_event_time": 10, "superseded_by": "1"}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}],
+      "facts": [["c1", "m2", true]],
+      "expect": null
+    },
+    {
+      "name": "no successful deployment leaves no row; a failed deploy with the fix is ignored",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20, "state": "unknown", "native_status": "failed"}],
+      "facts": [["c1", "m", true]],
+      "expect": null
+    },
+    {
+      "name": "a failed deploy with the fix never becomes current",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "1", "commit": "c1", "event_time": 20}, {"deployment_id": "2", "commit": "c2", "event_time": 30, "state": "unknown", "native_status": "failed"}],
+      "facts": [["c1", "m", false], ["c2", "m", true]],
+      "expect": ["not_deployed", null]
+    },
+    {
+      "name": "same event_time: numeric deployment_id tie-break picks 10 over 9",
+      "links": [{"mr_id": "1", "gitlab_project_id": "g", "merge_commit": "m", "merged_event_time": 10}],
+      "deployments": [{"deployment_id": "10", "commit": "c10", "event_time": 20}, {"deployment_id": "9", "commit": "c9", "event_time": 20}],
+      "facts": [["c10", "m", true], ["c9", "m", false]],
+      "expect": ["deployed", null]
+    }
+  ]
+}

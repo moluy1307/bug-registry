@@ -1,0 +1,17 @@
+{
+  "created_at": "2026-11-14T15:51:02.399Z",
+  "id": "h_9dda176a3daaaf1c73bb5b6358da8cbdcd1fa01ec02bd89a4eb0434c39f922fe",
+  "iid": "h_94c4f2de9ac94578390a605a7a78b0fe1c04206cf18befbe0e19f38fa1c00fa0",
+  "merge_commit_sha": "a87230a5250ed80491c9f80ad298f743be8934dd",
+  "merged_at": "2026-11-14T16:34:55.294Z",
+  "mr_iids": [
+    "h_800ed7dca0f2bea79e794f584536c150d5016dacf82d4982eaa5614824ee0cde"
+  ],
+  "note_kind": "mr_reference",
+  "project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+  "sha": "8a4555e9ee1a9e8226fc685343d57f3846c9b9d6",
+  "source_project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+  "state": "merged",
+  "target_project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+  "updated_at": "2026-11-14T16:34:56.229Z"
+}

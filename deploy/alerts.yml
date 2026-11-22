@@ -1,0 +1,120 @@
+# Prometheus alert rules for the registry stack. Thresholds use the default RECHECK_INTERVAL_SECONDS of
+# 300 s; change them together with the interval.
+# Every series is labelled per scope by the scrape config (tenant, project), never by raw IDs.
+groups:
+  - name: bug-registry
+    rules:
+      - alert: RegistryMembershipUnavailable
+        expr: increase(registry_membership_unavailable_total[10m]) > 0 or increase(registry_membership_timeout_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Membership authority is unavailable or timing out
+      - alert: RegistryMembershipCapReached
+        expr: increase(registry_membership_cap_hit_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Membership checks exceeded the channel cap
+      - alert: RegistryGlitchTipTruncated
+        expr: increase(glitchtip_truncated_runs_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: GlitchTip ingestion did not finish its backlog
+      - alert: RegistryGlitchTipRejected
+        expr: increase(glitchtip_rejected_events_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: GlitchTip events require inspection
+      - alert: RegistryInboxReplayDisabled
+        expr: increase(registry_job_runs_total{job="inbox_replay",outcome="skipped"}[10m]) > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: Inbox replay is disabled for this scope
+      - alert: RegistryDeploymentRecheckBehind
+        expr: registry_deployment_oldest_unchecked_age_seconds > 300
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: A deployment row has waited longer than one recheck interval
+          description: 'Read next to registry_deployment_recheck_deferred. Check the jobs process of the scope and the GitLab compare client (registry_gitlab_compare_unavailable_total).'
+      - alert: RegistryOutboxDeadLetters
+        expr: registry_outbox_dead_letter_backlog > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Outbox deliveries are in dead_letters
+      - alert: RegistryInboxParked
+        expr: registry_inbox_parked > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Inbox deliveries are parked after their last replay attempt
+      - alert: RegistryContainmentBacklog
+        expr: containment_backlog > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Containment jobs stayed pending for more than one interval
+      - alert: RegistryContainmentDeadLetters
+        expr: containment_dead_letter_backlog > 0 or containment_fanout_dead_letter_backlog > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: A containment job or fan-out is parked in dead_letter
+          description: 'Rows of the key stay unknown or stale until replay-containment-dead-letter, replay-containment-fanout-dead-letter or the scheduled recheck.'
+      - alert: RegistryGraylogSweepDisabled
+        expr: increase(registry_job_runs_total{job="graylog_sweep",outcome="skipped"}[10m]) > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: Graylog sweep is disabled for this scope
+      - alert: RegistryGraylogSweepIncomplete
+        expr: sum by (tenant, project) (increase(registry_graylog_sweep_outcomes_total{reason!="window_open"}[15m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Graylog sweep could not complete a window
+      - alert: RegistryGraylogSweepDeadLetters
+        expr: registry_graylog_sweep_dead_letters > 0
+        labels: {severity: critical}
+        annotations:
+          summary: Graylog windows require replay
+      - alert: RegistryGraylogSweepBehind
+        expr: registry_graylog_sweep_watermark_age_seconds > 1800
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Graylog sweep watermark is behind
+      - alert: RegistryGraylogSweepEvidence
+        expr: sum by (tenant, project) (increase({__name__=~"registry_graylog_(groups_capped|future_occurrences|search_errors|lookback_extensions|chains_exceeding_lookback|tie_order_fallbacks)_total"}[15m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Graylog sweep reported evidence requiring inspection
+      - alert: RegistryJobsFailing
+        expr: increase(registry_job_runs_total{outcome="failed"}[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: A scheduled registry job failed in the last 15 minutes
+      - alert: RegistryJobsStalled
+        expr: time() - registry_job_last_success_timestamp_seconds{job=~"retention_purge|graylog_sweep|buzz_reconcile"} > 900 and registry_job_last_success_timestamp_seconds > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The jobs process has not completed a run for three intervals
+      - alert: RegistryContainmentParkedTriggers
+        expr: containment_parked_triggers > 0
+        for: 5m
+        labels: {severity: info}
+        annotations:
+          summary: Triggers are parked on a dead-lettered containment key and wait for a replay
+      - alert: RegistryScrapeTargetMissing
+        expr: up{job=~"bug-registry-(worker|jobs|containment)"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: A worker, containment or jobs process of one scope is down or stopped after a scope refusal
+      - alert: RegistryScrapeTargetAbsent
+        expr: absent(up{job="bug-registry-worker"}) or absent(up{job="bug-registry-jobs"}) or absent(up{job="bug-registry-containment"})
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: No worker or jobs target is scraped at all

@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: registry
+      POSTGRES_PASSWORD: local-fixture-only
+      POSTGRES_DB: registry
+    ports:
+      - "127.0.0.1:${REGISTRY_DB_PORT:-56200}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U registry"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  # Local GlitchTip for the adapter test, only with --profile glitchtip. Its own database; loopback only.
+  glitchtip-postgres:
+    profiles: ["glitchtip"]
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
+    environment:
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: local-fixture-only
+      POSTGRES_DB: glitchtip
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glitchtip -d glitchtip"]
+      interval: 2s
+      timeout: 2s
+      retries: 40
+  glitchtip:
+    profiles: ["glitchtip"]
+    image: glitchtip/glitchtip:7.0.0@sha256:c245745b4179667da3aebd73fb8d4f1fd918f7d68ba07d1fd73ea688933b6e01
+    depends_on:
+      glitchtip-postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://glitchtip:local-fixture-only@glitchtip-postgres:5432/glitchtip
+      SECRET_KEY: local-fixture-only-not-a-secret
+      VALKEY_URL: ""
+      EMAIL_URL: consolemail://
+      GLITCHTIP_DOMAIN: http://127.0.0.1:${GLITCHTIP_PORT:-56220}
+      DEFAULT_FROM_EMAIL: fixture@example.test
+      ENABLE_ORGANIZATION_CREATION: "True"
+      SERVER_ROLE: all_in_one
+    ports:
+      - "127.0.0.1:${GLITCHTIP_PORT:-56220}:8000"

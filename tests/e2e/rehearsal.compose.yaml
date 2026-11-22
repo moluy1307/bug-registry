@@ -1,0 +1,113 @@
+# Local release rehearsal: overlay on deploy/stack.compose.yaml that adds what the shared environment
+# provides in a real rollout (the Buzz relay built from the pinned submodule, its database and Redis,
+# and the public relay-origin proxy), and publishes one loopback port, the relay origin 127.0.0.1:56440.
+#
+#   docker compose -p brc-e2e-rh --project-directory deploy -f deploy/stack.compose.yaml \
+#     -f tests/e2e/rehearsal.compose.yaml --profile build run --rm relay-build
+#   docker compose -p brc-e2e-rh --project-directory deploy -f deploy/stack.compose.yaml \
+#     -f tests/e2e/rehearsal.compose.yaml up -d --wait
+#
+# Relative paths below resolve against the project directory, deploy/.
+# Driven by tests/e2e/rehearse.py, which builds, runs and removes this project. Every key below is a
+# throwaway fixture scalar, never a real key: relay 2*G, registry service key 3*G.
+name: brc-e2e-rh
+
+x-rust: &rust
+  image: rust@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+
+services:
+  relay-build:
+    <<: *rust
+    profiles: ["build"]
+    environment:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    working_dir: /work
+    # Only the pinned buzz checkout and the identity build script are visible, read-only.
+    volumes:
+      - ${BUZZ_SOURCE:-../../../buzz}:/source/buzz:ro
+      - ../identity:/source/identity:ro
+      - relay-build:/work
+      - relay-cargo:/usr/local/cargo
+    entrypoint: ["bash", "/source/identity/build.sh", "relay"]
+    # Needs crates.io and the git revisions pinned in buzz/Cargo.lock, nothing else.
+    networks: [build-egress]
+
+  relay-postgres:
+    image: postgres@sha256:223efeb196329b55b3b9a13db144956411dbc18e727e59f681c3e0aede6475cf
+    environment: {POSTGRES_USER: buzz, POSTGRES_PASSWORD: fixture, POSTGRES_DB: buzz}
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U buzz"], interval: 2s, timeout: 2s, retries: 30}
+    networks: [relay-internal]
+
+  relay-redis:
+    image: redis@sha256:2e3eb11462c4e3759e6972678dd051d150ff54b1e60714b3c33b701260172a90
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 2s, timeout: 2s, retries: 30}
+    networks: [relay-internal]
+
+  relay:
+    <<: *rust
+    entrypoint: ["/work/buzz/target/debug/buzz-relay"]
+    volumes: [relay-build:/work:ro]
+    environment:
+      DATABASE_URL: postgres://buzz:fixture@relay-postgres:5432/buzz
+      REDIS_URL: redis://relay-redis:6379
+      # The public origin is the proxy below; the relay binds communities by Host.
+      RELAY_URL: ws://127.0.0.1:56440
+      BUZZ_BIND_ADDR: 0.0.0.0:3000
+      BUZZ_AUTO_MIGRATE: "true"
+      BUZZ_GIT_CONFORMANCE_PROBE: "false"
+      BUZZ_AUDIT_ENABLED: "false"
+      BUZZ_RELAY_PRIVATE_KEY: "0000000000000000000000000000000000000000000000000000000000000002"
+      BUZZ_MEMBERSHIP_SERVICE_KEYS: "127.0.0.1:56440=f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+    networks: [relay-internal, relay-proxy]
+    depends_on:
+      relay-postgres: {condition: service_healthy}
+      relay-redis: {condition: service_healthy}
+
+  # The relay origin's public edge (the shared proxy in front of the relay in a real rollout).
+  proxy:
+    image: caddy@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
+    ports: ["127.0.0.1:56440:8080"]
+    environment:
+      REGISTRY_UPSTREAM: api:56203
+      RELAY_UPSTREAM: relay:3000
+    # BRC_PROXY_CADDYFILE selects the edge config: the registry route (default) or, in the rollback
+    # step, the pre-rollout relay-only config.
+    volumes: ["${BRC_PROXY_CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro"]
+    networks: [relay-proxy]
+    depends_on: [relay]
+
+  # The registry signs its membership check for the public origin http://127.0.0.1:56440, and the
+  # membership client sends plaintext only to a loopback address. This sidecar shares the API's network
+  # namespace and listens on that loopback port, forwarding only POST /channel-membership/check to the
+  # relay over the private network. With an https origin the client connects to REGISTRY_RELAY_ADDRESS
+  # on 443 instead; that path is listed as unverified in the runbook.
+  api-edge:
+    image: caddy@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
+    network_mode: "service:api"
+    environment:
+      REGISTRY_RELAY_ORIGIN_PORT: "56440"
+      REGISTRY_RELAY_PRIVATE_UPSTREAM: relay:3000
+    volumes: ["./api-edge.Caddyfile:/etc/caddy/Caddyfile:ro"]
+    depends_on: [api]
+
+  # Rehearsal settings for the stack services (fixture values only).
+  api:
+    environment:
+      REGISTRY_RELAY_ORIGIN: http://127.0.0.1:56440
+      REGISTRY_RELAY_ADDRESS: 127.0.0.1
+      REGISTRY_SERVICE_KEY: "0000000000000000000000000000000000000000000000000000000000000003"
+      REGISTRY_WEBHOOK_GITLAB: fixture-rehearsal-gitlab
+      REGISTRY_WEBHOOK_GITLAB_TENANT: example-tenant
+      REGISTRY_WEBHOOK_GITLAB_PROJECT: example-project
+  jobs-example-tenant-example-project:
+    environment:
+      REGISTRY_INBOX_REPLAY: enabled
+      RECHECK_INTERVAL_SECONDS: "2"
+
+volumes:
+  relay-build: {}
+  relay-cargo: {}
+
+networks:
+  relay-internal: {internal: true}
+  build-egress: {}

@@ -1,0 +1,530 @@
+openapi: 3.1.0
+info:
+  title: Bug registry proposed HTTP contract
+  version: 0.6.0
+  description: 'Contract of the registry service; test_openapi_conformance.py checks each served route, method and status code against it and lists what the server does not implement yet. Served under the relay origin prefix /bug-registry/. The relay current-membership check (POST /channel-membership/check) is called by the registry over the private network, signed with the registry service key, and is not part of this API and never proxied through /bug-registry/. How deployment rows are derived is defined only in docs/runbook.md section Deployment containment rule.'
+servers:
+  - url: /bug-registry
+# Routes the relay-origin edge proxy answers itself (deploy/Caddyfile); they never reach the registry,
+# so they are not under paths, which lists only what the registry serves.
+x-edge-routes:
+  /v1/capabilities:
+    get:
+      summary: Unsigned capability probe a client sends before showing any registry UI
+      description: 'Answered by the relay-origin proxy with a fixed body. true means only that this origin routes a bug registry; it says nothing about whether the registry is up, which a client sees as 503 on the signed reads. Any other status, body or a network error means no registry (fail closed). No identity, no data, Cache-Control no-store.'
+      security: []
+      responses:
+        '200':
+          description: This origin routes a bug registry
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [bug_registry]
+                properties:
+                  bug_registry: {const: true}
+  /metrics:
+    get:
+      summary: Never public
+      description: The registry's metrics and health stay on its private networks; the proxy answers 404 for /bug-registry/metrics in every spelling it normalizes.
+      responses:
+        '404': {description: Not routed}
+paths:
+  /v1/tenants/{tenant}/projects/{project}/occurrences:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/Project'
+    post:
+      summary: Create an occurrence as a trusted ingest service
+      description: Only an authenticated ingest service principal scoped to this tenant and project may create occurrences; Buzz human principals are rejected.
+      security: [{IngestService: []}]
+      parameters:
+        - {name: X-Ingest-Source, in: header, required: true, schema: {type: string, pattern: '^[a-z0-9_]{1,64}$'}, description: 'Names the ingest secret REGISTRY_INGEST_<SOURCE> and its scope REGISTRY_INGEST_<SOURCE>_TENANT / _PROJECT, which must equal the path scope.'}
+        - {name: X-Timestamp, in: header, required: true, schema: {type: integer, description: 'Unix seconds, accepted within 300 seconds of the server clock'}}
+        - {name: X-Signature, in: header, required: true, schema: {type: string, description: Lowercase hex HMAC-SHA256 over timestamp dot exact body bytes with the ingest secret}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OccurrenceRequest'}
+      responses:
+        '201': {description: Occurrence created or deduplicated}
+        '400': {description: 'Malformed occurrence body (unknown field, missing field, wrong type, or an occurrence that changed under the same source and key)'}
+        '401': {description: 'Missing, unknown or stale ingest signature'}
+        '403': {description: 'A client principal (Authorization header without X-Ingest-Source), or an ingest scope other than the path scope'}
+        '503': {description: Registry database unavailable; retry with the same body}
+  /v1/tenants/{tenant}/projects/{project}/bugs/{bug}:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/Project'
+      - {name: bug, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read a bug if currently a member of at least one bound channel
+      description: Unbound bugs, cross-channel and cross-tenant requests return indistinguishable 404; unavailable membership authority returns 503. Filter candidates and every embedded bug ID by the same current-membership rule before returning them.
+      security: [{BuzzNip98: []}]
+      responses:
+        '200':
+          description: Authorized bug view
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BugView'}
+        '400': {description: Bug ID that is not a UUID}
+        '401': {description: Invalid identity proof}
+        '404': {description: Missing or inaccessible resource}
+        '503': {description: Identity or membership authority unavailable}
+  /v1/messages/{channel}/{event}:
+    parameters:
+      - {name: channel, in: path, required: true, schema: {type: string}}
+      - {name: event, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Read bindings if currently a member of the specified channel
+      description: The verified principal and authoritative channel binding resolve tenant and project on the server. Inaccessible channel returns 404; an authorized missing message returns an empty list. Ambiguous scope resolution returns 500 with code scope_ambiguous; unavailable scope resolution returns 503. Return only authorized bug IDs and their resolved scope.
+      security: [{BuzzNip98: []}]
+      responses:
+        '200':
+          description: Authorized bindings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bindings]
+                properties:
+                  bindings:
+                    type: array
+                    items:
+                      type: object
+                      required: [tenant_id, project_id, bug_id]
+                      properties:
+                        tenant_id: {type: string}
+                        project_id: {type: string}
+                        bug_id: {type: string, format: uuid}
+        '401': {description: Invalid identity proof}
+        '404': {description: Missing or inaccessible resource}
+        '500':
+          description: Scope configuration error; do not retry until corrected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: {const: scope_ambiguous}
+        '503': {description: Identity or membership authority unavailable}
+  /v1/tenants/{tenant}/projects/{project}/decisions:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/Project'
+    post:
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+      summary: Human client confirms or rejects a candidate with evidence
+      description: Current membership is required for both the occurrence and candidate bug. Actor is derived from the verified principal. Scope idempotency keys by principal and occurrence; retries re-sign the request with the same key and body.
+      security: [{BuzzNip98: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Decision'}
+      responses:
+        '200':
+          description: Decision outcome; duplicate returns the original result without applying again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result: {type: string, enum: [applied, duplicate]}
+        '400': {description: Invalid evidence or decision}
+        '401': {description: Invalid identity proof}
+        '404': {description: Missing or inaccessible resource}
+        '409':
+          description: Occurrence already confirmed or idempotency key reused with a different body
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DecisionConflict'}
+        '503': {description: Membership authority unavailable}
+  /v1/tenants/{tenant}/projects/{project}/bugs/{bug}/axes:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/Project'
+      - {name: bug, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+      summary: Human client records a lifecycle observation
+      description: Requires current membership of a channel bound to the bug; inaccessible or mismatched scope returns the same 404. The server sets source to human, derives actor from the verified principal, and assigns ordering time and sequence at receipt. Client time is informational only. Scope idempotency keys by principal and bug; retries re-sign the request with the same key and body.
+      security: [{BuzzNip98: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AxisObservation'}
+      responses:
+        '200':
+          description: Observation outcome; duplicate returns the original result without applying again, stale means superseded by newer evidence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result: {type: string, enum: [applied, duplicate, stale]}
+        '400': {description: Invalid observation}
+        '401': {description: Invalid identity proof}
+        '409':
+          description: Idempotency key reused with a different body
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: {const: idempotency_conflict}
+        '404': {description: Missing or inaccessible resource}
+        '503': {description: Membership authority unavailable}
+  /v1/webhooks/{source}:
+    parameters:
+      - {name: source, in: path, required: true, schema: {type: string, enum: [n8n, gitlab, archon, glitchtip]}}
+      - {name: X-Delivery-Id, in: header, required: true, schema: {type: string}}
+      - {name: X-Timestamp, in: header, required: true, schema: {type: integer, description: Unix seconds}}
+      - {name: X-Signature, in: header, required: true, schema: {type: string, description: HMAC-SHA256 over timestamp dot exact body bytes}}
+    post:
+      summary: Accept an authenticated normalized source event
+      description: Secret configuration determines scope; signed body scope must match it. IDs are deterministic per source event as specified in the runbook. Re-sign retries with the same delivery ID and body. Native webhooks require an adapter. Authenticated unprocessable deliveries are durably dead-lettered, including, when a semantic-identity retention period is configured, a payload event_time older than that period before registry receipt (event_outside_retention_window; no lower cutoff when no period is set) or more than 300 seconds after registry receipt (event_time_in_future); both record the signed delta in seconds and neither changes any state; external re-search runs outside the inbox transaction. Dead-letter replay and quarantine resolution occur only through private operator worker commands, never via this endpoint.
+      security: [{WebhookHmac: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Delivery'}
+      responses:
+        '200':
+          description: Committed result or semantic duplicate; a duplicate under a new delivery ID returns the original receipt ID.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeliveryResult'}
+        '202':
+          description: 'Authenticated delivery durably stored but not applied: a dead letter (DeadLetterResult), or a known semantic identity with other content, quarantined for private operator resolution (QuarantineResult). A sender never retries a 202.'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/DeadLetterResult'}
+                  - {$ref: '#/components/schemas/QuarantineResult'}
+        '400': {description: Invalid transport envelope that cannot be authenticated or stored}
+        '403': {description: Invalid authentication or source scope mismatch}
+        '409': {description: Delivery ID reused with different body}
+        '503': {description: Inbox unavailable; retry same ID and body}
+components:
+  securitySchemes:
+    IngestService: {type: apiKey, in: header, name: X-Signature, description: 'Trusted ingest only. HMAC-SHA256 (lowercase hex) over the ASCII X-Timestamp value, a dot and the exact body bytes, keyed with REGISTRY_INGEST_<SOURCE> where SOURCE is X-Ingest-Source upper-cased. X-Timestamp must be within 300 seconds of the server clock. The secret is configured server-side with its tenant and project, and that scope must equal the path scope. A request with an Authorization header and no X-Ingest-Source is a client principal and gets 403.'}
+    BuzzNip98: {type: http, scheme: Nostr, description: Kind 27235 signed for the exact public URL and method and body hash.}
+    WebhookHmac: {type: apiKey, in: header, name: X-Signature, description: 'HMAC-SHA256 (lowercase hex) over the ASCII X-Timestamp value, a dot and the exact body bytes, keyed with REGISTRY_WEBHOOK_<SOURCE>; the signed body tenant and project must equal REGISTRY_WEBHOOK_<SOURCE>_TENANT / _PROJECT.'}
+  parameters:
+    Tenant: {name: tenant, in: path, required: true, schema: {type: string}}
+    Project: {name: project, in: path, required: true, schema: {type: string}}
+  schemas:
+    DeliveryResult:
+      type: object
+      required: [result, receipt_id]
+      properties:
+        result: {type: string, enum: [processed, duplicate]}
+        receipt_id: {type: string}
+    DeadLetterResult:
+      type: object
+      additionalProperties: false
+      required: [result, receipt_id, reason]
+      properties:
+        result: {const: dead_letter}
+        receipt_id: {type: string}
+        reason: {type: string, enum: [event_outside_retention_window, event_time_in_future, unprocessable]}
+        event_time_delta_s: {type: integer, description: 'event_time minus registry receipt time in whole seconds; present for the two event_time reasons'}
+    QuarantineResult:
+      type: object
+      additionalProperties: false
+      required: [result, receipt_id, reason, existing_receipt_id]
+      description: The semantic identity of this delivery was stored before with other normalized content. Nothing is applied; an operator resolves it with resolve-quarantine. A later webhook delivery never resolves it.
+      properties:
+        result: {const: quarantined}
+        receipt_id: {type: string}
+        reason: {const: semantic_conflict}
+        existing_receipt_id: {type: string, description: Receipt of the first delivery of this identity}
+    OccurrenceRequest:
+      type: object
+      additionalProperties: false
+      required: [source, key, signature]
+      properties:
+        source: {type: string, minLength: 1}
+        key: {type: string, minLength: 1, description: 'Stable per source event; (source, key) is idempotent'}
+        signature: {type: string, minLength: 1, description: Normalized error signature (fingerprint)}
+        observed_at: {type: number, description: Unix seconds; at most 300 seconds ahead of the server clock}
+        environment: {type: string}
+    Delivery:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, project_id, source, payload]
+      properties:
+        tenant_id: {type: string, minLength: 1}
+        project_id: {type: string, minLength: 1}
+        source: {type: string, enum: [n8n, gitlab, archon, glitchtip]}
+        payload:
+          oneOf:
+            - {$ref: '#/components/schemas/Alert'}
+            - {$ref: '#/components/schemas/Binding'}
+            - {$ref: '#/components/schemas/MergeRequest'}
+            - {$ref: '#/components/schemas/Pipeline'}
+            - {$ref: '#/components/schemas/DeploymentEvent'}
+            - {$ref: '#/components/schemas/OtherSourceEvent'}
+      allOf:
+        - if: {properties: {source: {const: n8n}}}
+          then: {properties: {payload: {oneOf: [{$ref: '#/components/schemas/Alert'}, {$ref: '#/components/schemas/Binding'}]}}}
+        - if: {properties: {source: {const: gitlab}}}
+          then: {properties: {payload: {oneOf: [{$ref: '#/components/schemas/MergeRequest'}, {$ref: '#/components/schemas/Pipeline'}, {$ref: '#/components/schemas/DeploymentEvent'}]}}}
+        - if: {properties: {source: {enum: [archon, glitchtip]}}}
+          then: {properties: {payload: {$ref: '#/components/schemas/OtherSourceEvent'}}}
+    Alert:
+      type: object
+      additionalProperties: false
+      required: [kind, event_id, event_time, replay_info]
+      properties:
+        kind: {const: alert}
+        event_id: {type: string}
+        event_time: {type: string, format: date-time}
+        replay_info: {type: object, description: Validated Graylog replay selector, additionalProperties: true}
+    Binding:
+      type: object
+      additionalProperties: false
+      required: [kind, alert_event_id, channel_id, buzz_event_id, event_time]
+      properties:
+        kind: {const: message_binding}
+        alert_event_id: {type: string}
+        channel_id: {type: string}
+        buzz_event_id: {type: string}
+        event_time: {type: string, format: date-time}
+    MergeRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, gitlab_project_id, mr_id, state, event_time]
+      properties:
+        kind: {const: merge_request}
+        gitlab_project_id: {type: string}
+        mr_id: {type: string}
+        state: {type: string, enum: [opened, merged, closed, reverted, unknown]}
+        merge_commit: {type: [string, 'null'], description: Required for merged and reverted events}
+        revert_commit: {type: [string, 'null'], description: Required for reverted events}
+        outcome: {type: string, enum: [applied, evidence], readOnly: true, description: Registry event application outcome in BugView.}
+        event_time: {type: string, format: date-time}
+        merged_at: {type: [string, 'null'], format: date-time, description: 'GitLab merge time on reverted events, so the deployment window can be anchored when the merged event was not seen. Emit it on the first reverted emission: a later re-emission that adds it is a quarantined conflict.'}
+        url: {type: string, format: uri}
+      description: Adapter-normalized values, not native GitLab MR states. Map native opened to opened, merged to merged, closed to closed unless merge evidence already exists, and unrecognized values to unknown. Detect a revert from a separately linked revert commit or MR referencing the original merge commit; emit reverted with that original merge_commit and the revert_commit only when confirmed. Semantic identity is [gitlab_project_id, mr_id, state, merge_commit] without event_time for merged and reverted (so a re-emitted merged or reverted with the same merge_commit and a different event_time is quarantined as a conflict; a revert of a revert is modeled as a new linked MR that supersedes the reverted MR via operator command supersede-mr or adapter detection, never by retiring a revert via accept_quarantined), and [gitlab_project_id, mr_id, event_time, state] for opened, closed and unknown (preserving repeated transitions such as opened -> closed -> opened). code_change follows event_time order per (gitlab_project_id, mr_id); a late older event is evidence only, and a reverted received before its merged sets reverted directly using merge_commit and revert_commit from the event (a later older merged is evidence only). Map opened to code_change open, merged to merged, closed without a merge to closed_unmerged, and reverted to reverted; closed after merge does not erase the merge. The event_time of a merged event is the GitLab merge time. A payload carrying superseded_by fails this closed schema and is stored as 202 dead_letter unprocessable; supersession lives on the bug link (LinkedMergeRequest). Applying a merged or reverted event, storing merge-time evidence, and linking, unlinking, relinking, superseding or moving an MR via duplicate merge bump the bug revision and enqueue containment jobs as defined in docs/runbook.md section Deployment containment rule.
+      allOf:
+        - if: {properties: {state: {enum: [merged, reverted]}}}
+          then: {required: [merge_commit], properties: {merge_commit: {type: string, minLength: 1}}}
+        - if: {properties: {state: {const: reverted}}}
+          then: {required: [merge_commit, revert_commit], properties: {merge_commit: {type: string, minLength: 1}, revert_commit: {type: string, minLength: 1}}}
+    Pipeline:
+      type: object
+      additionalProperties: false
+      required: [kind, gitlab_project_id, pipeline_id, state, event_time]
+      properties:
+        kind: {const: pipeline}
+        gitlab_project_id: {type: string}
+        pipeline_id: {type: string}
+        state: {type: string, enum: [pending, running, passed, failed, canceled, unknown]}
+        event_time: {type: string, format: date-time}
+        url: {type: string, format: uri}
+      description: Adapter-normalized values. GitLab created, waiting_for_resource, preparing, pending and scheduled map to pending; running to running; success to passed; failed to failed; canceled to canceled; skipped, manual and unrecognized states to unknown. Preserve the native status in adapter evidence; unknown is not a successful CI result.
+    DeploymentEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, gitlab_project_id, deployment_id, environment, version, commit, event_time, state, native_status]
+      properties:
+        kind: {const: deployment}
+        gitlab_project_id: {type: string, minLength: 1}
+        deployment_id: {type: string, minLength: 1}
+        environment: {type: string, minLength: 1}
+        version: {type: string, minLength: 1}
+        commit: {type: string, minLength: 1}
+        event_time: {type: string, format: date-time}
+        state: {type: string, enum: [deployed, unknown]}
+        native_status: {type: string, minLength: 1, description: 'Native GitLab deployment status (e.g. created, running, success, failed, canceled, blocked)'}
+      allOf:
+        - if: {properties: {native_status: {const: success}}}
+          then: {properties: {state: {const: deployed}}}
+        - if: {not: {properties: {native_status: {const: success}}}}
+          then: {properties: {state: {const: unknown}}}
+      description: 'GitLab deployment or environment hook normalized by a trusted adapter. Native status mapping: GitLab success maps to state deployed; created, running, blocked, failed, canceled and unrecognized native statuses map to state unknown. GitLab has no native rolled_back deployment status (a rollback is a new success deployment of an earlier commit or revert commit); rolled_back exists only as a derived BugView.deployments[].state. Deployment identity is [gitlab_project_id, deployment_id, state, native_status] with event_time as normalized content, so running followed by failed on one deployment_id have distinct identities and are not quarantined, whereas a rewritten event_time under the same (gitlab_project_id, deployment_id, state, native_status) is quarantined as a conflict. Only a successful deployment (state deployed, native_status success) can become the current deployment of a (gitlab_project_id, environment) pair; unknown deployments are stored as evidence only. An event_time more than 300 seconds after registry receipt is dead-lettered (event_time_in_future). How stored deployments become BugView.deployments rows (current deployment, ancestry facts, effectiveness, window, precedence, triggers and containment jobs) is defined only in docs/runbook.md section Deployment containment rule.'
+    OtherSourceEvent:
+      type: object
+      required: [kind, event_id, event_time, data]
+      properties:
+        kind: {type: string, enum: [archon_event, glitchtip_event]}
+        event_id: {type: string}
+        event_time: {type: string, format: date-time}
+        data: {type: object, additionalProperties: true}
+    Evidence:
+      type: object
+      description: 'Evidence of one axis value. fresh_until is the earlier of event_time and received_at plus the stale threshold of the axis state (REGISTRY_STALE_AFTER_SECONDS_<AXIS>_<STATE>, else REGISTRY_STALE_AFTER_SECONDS_<AXIS>, else REGISTRY_STALE_AFTER_SECONDS), and null when no threshold is set or event_time is missing. A missing event_time is stale; a future event_time without received_at is stale. stale is true when now > fresh_until, computed by the server at read time with its own clock. An axis value whose event_time is older than its threshold is therefore returned with stale true and is never dropped or replaced by a default. Defaults are listed in runbook.md section Stale evidence.'
+      required: [source, event_time, received_at, sequence, fresh_until, stale]
+      properties:
+        source: {type: string}
+        event_time: {type: [string, 'null'], format: date-time}
+        received_at: {type: [string, 'null'], format: date-time}
+        sequence: {type: [integer, 'null'], minimum: 0}
+        fresh_until: {type: [string, 'null'], format: date-time}
+        stale: {type: boolean}
+        reference: {type: [string, 'null']}
+    Axis:
+      type: object
+      required: [axis, state, evidence]
+      properties:
+        axis: {type: string, enum: [investigation, reproduction, execution, code_change, verification]}
+        state: {type: string}
+        evidence: {$ref: '#/components/schemas/Evidence'}
+      description: A merge or deployment does not imply verification. Pipeline status is separate evidence and never implies verified_fixed. Render stale evidence as stale. Deployment is not an entry here; BugView.deployments is the only deployment state, one row per (gitlab_project_id, environment), and is never collapsed into one value.
+      allOf:
+        - if: {properties: {axis: {const: investigation}}}
+          then: {properties: {state: {enum: [new, investigating, root_cause_confirmed, root_cause_unknown, blocked]}}}
+        - if: {properties: {axis: {const: reproduction}}}
+          then: {properties: {state: {enum: [not_tried, reproduced, failed, not_reproducible]}}}
+        - if: {properties: {axis: {const: execution}}}
+          then: {properties: {state: {enum: [none, queued, start_unknown, running, failed, done]}}}
+        - if: {properties: {axis: {const: code_change}}}
+          then: {properties: {state: {enum: [none, open, awaiting_merge, merged, closed_unmerged, reverted]}}}
+        - if: {properties: {axis: {const: verification}}}
+          then: {properties: {state: {enum: [unverified, verified_fixed, suspected_regression]}}}
+    AxisObservation:
+      type: object
+      additionalProperties: false
+      required: [axis, state, details]
+      properties:
+        axis: {type: string, enum: [investigation, reproduction, verification]}
+        state: {type: string}
+        client_observed_at: {type: number, description: Informational Unix seconds; never used for ordering}
+        details: {type: object}
+      description: Human observations only; source and actor are set by the server. State must be valid for the selected axis.
+      allOf:
+        - if: {properties: {axis: {const: investigation}}}
+          then: {properties: {state: {enum: [new, investigating, root_cause_confirmed, root_cause_unknown, blocked]}}}
+        - if: {properties: {axis: {const: reproduction}}}
+          then: {properties: {state: {enum: [not_tried, reproduced, failed, not_reproducible]}}}
+        - if: {properties: {axis: {const: verification}}}
+          then: {properties: {state: {enum: [unverified, verified_fixed, suspected_regression]}}}
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [occurrence_id, bug_id, decision, evidence]
+      properties:
+        occurrence_id: {type: string, format: uuid}
+        bug_id: {type: string, format: uuid}
+        decision: {type: string, enum: [confirm, reject]}
+        evidence:
+          type: object
+          required: [reason]
+          properties:
+            reason: {type: string, minLength: 1, pattern: '\S'}
+    DecisionConflict:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string, enum: [already_decided, idempotency_conflict]}
+        existing_decision:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [occurrence_id, bug_id, decision, evidence, actor]
+          properties:
+            occurrence_id: {type: string, format: uuid}
+            bug_id: {type: string, format: uuid}
+            decision: {type: string, enum: [confirm, reject]}
+            evidence: {type: object}
+            actor: {type: string}
+    Deployment:
+      type: object
+      additionalProperties: false
+      required: [gitlab_project_id, environment, state, version, commit, evidence]
+      description: 'Deployment state of one bug in one (gitlab_project_id, environment), derived only as defined in docs/runbook.md section Deployment containment rule; this schema does not restate that rule. A state unknown row always carries evidence.reason. A pair without a row is unknown, never not_deployed. version and commit are those of the current successful deployment of the pair (greatest event_time, tie-break deployment_id by length then value, which is numeric order for GitLab IDs). Clients render each row on its own and never show a single deployed value for the bug.'
+      properties:
+        gitlab_project_id: {type: string}
+        environment: {type: string}
+        state: {type: string, enum: [unknown, not_deployed, deployed, rolled_back]}
+        version: {type: [string, 'null']}
+        commit: {type: [string, 'null']}
+        evidence: {$ref: '#/components/schemas/DeploymentEvidence'}
+    DeploymentEvidence:
+      description: 'Evidence of one deployment row. stale is recheck_pending OR now > fresh_until; recheck_pending is true while a containment job for the bug is pending/running or a pair-side fan-out has not yet re-evaluated the row; received_at is the registry receipt time; evaluated_at is when a containment job last wrote the row; reference is the deployment_id of the evaluated current deployment; fresh_until is set on a dead-lettered job write.'
+      allOf:
+        - {$ref: '#/components/schemas/Evidence'}
+        - type: object
+          required: [deployed_commit, check_method, containment, reason, recheck_pending, unchecked_since]
+          properties:
+            deployed_commit: {type: [string, 'null']}
+            contained_merge_commit: {type: [string, 'null']}
+            contained_revert_commit: {type: [string, 'null']}
+            check_method: {type: [string, 'null']}
+            containment: {type: [string, 'null'], enum: [effective, not_effective, undetermined, null], description: Effectiveness of the bug in the current deployment}
+            reason: {type: [string, 'null'], enum: [current_undetermined, merge_time_unknown, window_cap_exceeded, window_undetermined, containment_dead_letter, recheck_pending, null], description: 'Why state is unknown; null for a known state. recheck_pending marks a pair whose first containment job has not finished.'}
+            recheck_pending: {type: boolean, description: 'True while a containment job for the bug is pending or running, or while a pair-side fan-out for this row''s (gitlab_project_id, environment) has not yet re-evaluated it (set in the same transaction as the deployment-set version bump, so a fan-out that dead-letters leaves it true). The row is kept and rendered stale.'}
+            unchecked_since: {type: [string, 'null'], format: date-time, description: 'Set when the row first became pending, kept until a job writes the row'}
+            evaluated_at: {type: [string, 'null'], format: date-time, description: When a containment job last wrote the row}
+    Candidate:
+      type: object
+      required: [occurrence_id, bug_id, score, reason, decision, evidence, actor]
+      properties:
+        occurrence_id: {type: string, format: uuid}
+        bug_id: {type: string, format: uuid}
+        score: {type: number}
+        reason: {type: string}
+        decision: {type: [string, 'null'], enum: [confirm, reject, superseded, null]}
+        evidence: {type: [object, 'null']}
+        actor: {type: [string, 'null']}
+    LinkedEvidence:
+      type: object
+      required: [status, reference, evidence]
+      properties:
+        status: {type: string, description: Source-specific status; see the containing field}
+        reference: {type: [string, 'null'], format: uri}
+        evidence: {$ref: '#/components/schemas/Evidence'}
+    MessageReference:
+      type: object
+      required: [channel_id, event_id]
+      properties:
+        channel_id: {type: string}
+        event_id: {type: string}
+    LinkedMergeRequest:
+      type: object
+      additionalProperties: false
+      required: [gitlab_project_id, mr_id, events]
+      properties:
+        gitlab_project_id: {type: string}
+        mr_id: {type: string}
+        superseded_by: {type: [string, 'null']}
+        superseded_at: {type: [string, 'null'], format: date-time}
+        events: {type: array, items: {$ref: '#/components/schemas/MergeRequest'}}
+    BugView:
+      type: object
+      description: An absent axis is unknown, never the known state none. Render evidence with stale true as stale. Missing or null evidence means unknown, not a negative result. Filter message references and other embedded identifiers by current membership.
+      required: [id, occurrences, first_seen, last_seen, axes, candidates, deployments, ai, messages, ci, ocr, archon_run, merge_requests, reproduction_details]
+      properties:
+        id: {type: string, format: uuid}
+        occurrences: {type: integer, minimum: 0}
+        first_seen: {type: [string, 'null'], format: date-time}
+        last_seen: {type: [string, 'null'], format: date-time}
+        axes: {type: array, items: {$ref: '#/components/schemas/Axis'}}
+        candidates: {type: array, items: {$ref: '#/components/schemas/Candidate'}}
+        deployments: {type: array, description: 'One row per (gitlab_project_id, environment), ordered by gitlab_project_id then environment. The only deployment state in the view. An empty array means no deployment event was evaluated, which is unknown, not not_deployed.', items: {$ref: '#/components/schemas/Deployment'}}
+        messages: {type: array, items: {$ref: '#/components/schemas/MessageReference'}}
+        ci: {anyOf: [{allOf: [{$ref: '#/components/schemas/LinkedEvidence'}, {properties: {status: {enum: [unknown, pending, running, passed, failed, canceled]}}}]}, {type: 'null'}]}
+        ocr: {anyOf: [{allOf: [{$ref: '#/components/schemas/LinkedEvidence'}, {properties: {status: {enum: [unknown, queued, running, completed, failed, canceled]}}}]}, {type: 'null'}]}
+        archon_run: {anyOf: [{allOf: [{$ref: '#/components/schemas/LinkedEvidence'}, {properties: {status: {enum: [unknown, queued, start_unknown, running, failed, done]}}}]}, {type: 'null'}]}
+        merge_requests: {type: array, description: Linked MRs with supersession metadata and events ordered by event_time ascending, items: {$ref: '#/components/schemas/LinkedMergeRequest'}}
+        reproduction_details: {type: [string, 'null'], description: Null means unknown.}
+        ai:
+          type: object
+          required: [run, reason]
+          properties:
+            run: {type: boolean}
+            reason: {type: string}

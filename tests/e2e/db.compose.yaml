@@ -1,0 +1,18 @@
+# Disposable PostgreSQL for the end-to-end suite. harness.py starts it under a unique brc-e2e-db-*
+# project on a free loopback port in 56420-56449 and removes it with its volume afterwards.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: registry
+      POSTGRES_PASSWORD: local-fixture-only
+      POSTGRES_DB: registry
+    ports:
+      - "127.0.0.1:${BRC_E2E_DB_PORT:?set BRC_E2E_DB_PORT}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U registry -d registry"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

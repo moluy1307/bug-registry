@@ -1,0 +1,21 @@
+# Sidecar in the API's network namespace (local rehearsal with a plaintext loopback origin only).
+# It answers the registry's own membership check on the origin's port at 127.0.0.1 and forwards it
+# to the relay over the private network, keeping the Host header, which the relay binds the community
+# and the signed URL to. Nothing else is forwarded, and it is not reachable from outside the namespace.
+{
+    auto_https off
+    admin off
+}
+:{$REGISTRY_RELAY_ORIGIN_PORT} {
+    bind 127.0.0.1
+    @check {
+        method POST
+        path /channel-membership/check
+    }
+    handle @check {
+        reverse_proxy {$REGISTRY_RELAY_PRIVATE_UPSTREAM}
+    }
+    handle {
+        respond 404
+    }
+}

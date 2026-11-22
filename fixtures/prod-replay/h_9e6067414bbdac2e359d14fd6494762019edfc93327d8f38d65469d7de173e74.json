@@ -1,0 +1,499 @@
+{
+  "event": {
+    "id": "h_9e6067414bbdac2e359d14fd6494762019edfc93327d8f38d65469d7de173e74",
+    "replay_info": {
+      "query": "*",
+      "streams": [
+        "h_db951c962fa082c2d6162f9bfb9970d0eae8f3df6904d4f63c1a75856dd5e28e"
+      ],
+      "timerange_start": "2026-11-20T09:32:41.827Z",
+      "timerange_end": "2026-11-20T09:37:41.827Z"
+    }
+  },
+  "search": {
+    "messages": [
+      {
+        "message": {
+          "_id": "h_d8104ed47d3d0432d2aca7051a24db844ad60e6e7d9d75a2711174367a237ecb",
+          "gl2_message_id": "h_290e5af06260c71bf96a92e2fda04fc47cdbd5d3833c2f0276d87237b52b474d",
+          "filebeat_container_name": "h_d0909958301af31e830cfca7bcfe55d948d3856624e68ccefad9d7a85978ac66",
+          "filebeat_container_labels_com_docker_compose_service": "h_d809203a08a2c3f99e972884ab75922c9f5348963ec2c2914a438efb36487325",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 0,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:34:43.749Z",
+          "message": "message h_fd67d30edf2e64d8769941421f4446757924bf40efad4941de39e506c873cc4d"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_f0aa8a2f2208db947bb779ba911cdca07f20dcb27a7646eba88c37c486f989ea",
+          "gl2_message_id": "h_1dbef442faa3b0534c22ddb548c0e67ad0b06d6caaf531326fe072c417e66916",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 1,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.631Z",
+          "message": "message h_238592a7263f588ee0f7433175335dcafa88ac1340c8665c40dbf274ebad32cf"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_7ef829d849b0daf26c9986d00d540c8981ead79d97298daf0193166ea1dfafdc",
+          "gl2_message_id": "h_a7a9cd91d145a07e6d21c1a8e63779287589fe7f7772fb9334c24d0c70fde3a8",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 2,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.632Z",
+          "message": "message h_838fcb1c25ec1ecafcb9346390ebbbb61adf3cc887b84f642e6dd0ddcff6b34b"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_f84bedcc2e5a195c4a2c220762763157439edd2f436bbac4f485c2c5eed6eb2b",
+          "gl2_message_id": "h_85e08e1cb16f30701825bdfa02a9b85f37d27679b3b93884c5619d03a14b0a5d",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 3,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.634Z",
+          "message": "/runtime/panic.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_dc81959f193ff7f19cea1adf6d6de2bcf96935b9bf237679c5fe4560971b3f6d",
+          "gl2_message_id": "h_c4d356aee0a199e4ea74e60edbbfccc121805877f31aa08fa094ce116a3d268e",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 4,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.634Z",
+          "message": "app/h_a4aad8e1a1c8551ef2eed4d288848c8a098acfea918572406cb47fd0b0100f88.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_213b33f4b4492b991f67e62387c5335bdf1b46daaa88292597d73111c211ee9a",
+          "gl2_message_id": "h_982d1696e47aeb8dcd25584bc0b6b9c36d89971d96b71689dd7eb6bbf2dcb9ad",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 5,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.634Z",
+          "message": "/runtime/panic.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_1492fa8e2d1bf0efc99f299e1dc7f82ab5da6634a09617674a04c310c352e5e9",
+          "gl2_message_id": "h_48e6e1670a2b7e3c83a7fa0451e8834edc02af454b1b5d9b7e6e314d93440e16",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 6,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.635Z",
+          "message": "app/h_486044e1aa265449de7c254eb34db059f8a8777bfe44f4fdb4e74250d03f9256.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_4241ba50aea9e1a2e0b75c5c4408eb36c4ab6cc9e52f5a11ecd4be375e24d2be",
+          "gl2_message_id": "h_3334a6e8eb3430305fdb42a9bcc7ba2caf6d1f102cf5ab64c42128eb5fdb3bfa",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 7,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.635Z",
+          "message": "/runtime/panic.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_63fb24bef2d59f430744e1d77dbf03b8094dbcdf659a4b7d7c805aca8d926922",
+          "gl2_message_id": "h_edb4ee7f1b50a8ab58053d6bca86b5ed9e347b845e5c00ddb6aa3d8b8f77dcea",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 8,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.635Z",
+          "message": "/runtime/panic.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_cd3c18836d23ef5e8f858cc18a9b963a56eb937ee1a0e28dd6faf4b00b9d9595",
+          "gl2_message_id": "h_0014788d16754206683fa1676e02c2d091bb8570d3f35b821e00a1ac0a8c0b19",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 9,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.637Z",
+          "message": "app/h_84f671e584e3928ee3ae1187499e8e17ddacdceb29312304aaca553d18e8645c.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_40d0dfd9e71edc10baa64fa4d822b22937a6d64c33dc04518b73ba3b2e7e0c3c",
+          "gl2_message_id": "h_c18e60abe0d5653edc3b203bf6ea30fee84eea70aa95d8418989d1a665c0dc8e",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 10,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.637Z",
+          "message": "app/h_a4aad8e1a1c8551ef2eed4d288848c8a098acfea918572406cb47fd0b0100f88.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_a8b7408b201e383d7856482192f7502c85a83c6b0d80828e4d63658a3e0e7d6f",
+          "gl2_message_id": "h_a48c825aac6f8052712c109d9098d1bcab52f47f518b181dd9bbb10bfde350d4",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 11,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.638Z",
+          "message": "app/h_a4aad8e1a1c8551ef2eed4d288848c8a098acfea918572406cb47fd0b0100f88.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_de6d8423e9a887eb985f09534a8aa09d0a6e84648cdb16d68ad1ab47821fd785",
+          "gl2_message_id": "h_0757ca364495a4084bc130a79234ffad3fc04b977fe3f22f6ab6c1b851d3b18c",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 12,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.638Z",
+          "message": "app/h_391f3e7d3177fafde8fcedfdf73d829fb179f902528bf576adc3114a2ae70015.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_5fbec8fbd83e674402540c0a0c9318efed196dc1ec528973e84c630271334ded",
+          "gl2_message_id": "h_5043807ad6f6f6a71bc30e04a4fcf1bd88e63b8a3702dc1f638bd162ac9de2eb",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 13,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.638Z",
+          "message": "app/h_a3d66cd281e610702c25097597f85ebcb997971b3fc211c4b19e1193f436db49.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_6edd7a8ac26f2d5e0bb174a9902f235a694bd17e394476ef0869606d9f43b318",
+          "gl2_message_id": "h_19e7a42295212e06f30b6c72b5fb2c17bd13a834909363b34a47452951e4c309",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 14,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:07.638Z",
+          "message": "message h_97ed4059d21c789706735dbe2b532f6afc16f06264d87f103d510cf74f92e367"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_9438916d7d4325e6a3b09b722e9f09e7c8d9ca70f83cd82f57bdf51258d69e2f",
+          "gl2_message_id": "h_8ddc06d2648338f5814eab2ba7ba3d0c66a6e2c2db71db5911e7793a22cfa00b",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 15,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "message h_238592a7263f588ee0f7433175335dcafa88ac1340c8665c40dbf274ebad32cf"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_4397b54842b3f8001ad194c283529cba2e1565b4e82418af181ab8a75c030d69",
+          "gl2_message_id": "h_e24b1118e6c42b0728400bbe78bf9af93c8008a43499af0f548c7a5a76cfb968",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 16,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "message h_838fcb1c25ec1ecafcb9346390ebbbb61adf3cc887b84f642e6dd0ddcff6b34b"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_868f3fb7d69ca7fa80257209abd29f2b0fd0cb25cce5ac501c57a14bb4c14bc9",
+          "gl2_message_id": "h_bcf19d9ea78317f91d4c7e71a7972fcdae51b605a84a34bbb6c0c7ccd8cfcdf4",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 17,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "/runtime/panic.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_0fad7bed41335739399ef3c50635614d0ad72e2fc39145f10f51a18f2712b26c",
+          "gl2_message_id": "h_1c7254d47b6a04f314572b3fe8e9121b8292fb28d412c5dcc789203c89c54cd1",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 18,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "app/h_a4aad8e1a1c8551ef2eed4d288848c8a098acfea918572406cb47fd0b0100f88.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_98692230fe622e0422193d2b14af7eeb445b37d0cc0d77da34d5810d19d48f71",
+          "gl2_message_id": "h_482d3cc29c26f09e5fdca4d8267976e467f5b3600119be21b2816c021a5ceee5",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 19,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "/runtime/panic.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_89f6db7ddda1a1fc5c954ccb0e2d49d9a075bdb6f4e64d60d6daa035f88028c7",
+          "gl2_message_id": "h_6dd9046eb7e27d05686e053db8aa955e1dd76b4df1bfd7630d70a3b724dbf001",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 20,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "app/h_486044e1aa265449de7c254eb34db059f8a8777bfe44f4fdb4e74250d03f9256.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_214bbc7ac565160960c6dc49b572c1aa3dd566d0763c7c649307e44c78d1f6e4",
+          "gl2_message_id": "h_808846612206fa82a8c2377fdde5e218b2490e0b00cec14842bce530083e479a",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 21,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "/runtime/panic.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_fa9257f00f73e56b0f975f1bf3e05addfbebf55fc34334d9d37146dcdfb48dcd",
+          "gl2_message_id": "h_2ba1683fe17428f021dd72b1467827284a148e067b8ed7a957254ffd7a06aa11",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 22,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "/runtime/panic.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_86ff4a2728d4a166d62e7da41b63480f96570d8762ef7fb86da35aedbc23264e",
+          "gl2_message_id": "h_dacce5fe85e4f17675949ed37c55d120a28964fb4c8bbe252927831abad25724",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 23,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "app/h_84f671e584e3928ee3ae1187499e8e17ddacdceb29312304aaca553d18e8645c.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_dcf6db49d41c4f79009eb03c5917e82f05ddb0127cdb2413fcfee551a16fb7ee",
+          "gl2_message_id": "h_526d70eac2091f6058c7a6796fedadb83d1e6be0b3dfbe95b6858901bac88250",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 24,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "app/h_a4aad8e1a1c8551ef2eed4d288848c8a098acfea918572406cb47fd0b0100f88.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_aad5e6abdbe25001c9f15edd64d7d0a501a9bfd63ae4923ece9abbe7835cb3d2",
+          "gl2_message_id": "h_1f468c5c7a22ac69b68e618b5e28dbd4d316a56177510bc7896a58264f0028fe",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 25,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "app/h_a4aad8e1a1c8551ef2eed4d288848c8a098acfea918572406cb47fd0b0100f88.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_c4bbddebd945e4eb755e59fd81dd338236e9a8d34a85a5e7982f49f2d24378b4",
+          "gl2_message_id": "h_14fc590f180a04c266f9910ab159dd1b08629337177bc54ae504377fc795ddc9",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 26,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "app/h_391f3e7d3177fafde8fcedfdf73d829fb179f902528bf576adc3114a2ae70015.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_5baea1f8fc629fcee75bf370a45821456ae94182cad907ac264151a74830fc7f",
+          "gl2_message_id": "h_3454a1e3e7469a997a0448dc0497f11b55e06868911317b623990e88df9e00f5",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 27,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "app/h_a3d66cd281e610702c25097597f85ebcb997971b3fc211c4b19e1193f436db49.go:1"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_792a7ef5d971b9256e8e8b765ecfe4305f8d5edeb5a1bf2648b318a541093128",
+          "gl2_message_id": "h_a4eedf9933e2ca57a549a6235e1d13f276302186604749c0c6a80dbcbb2e2fb0",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 28,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:17.079Z",
+          "message": "message h_97ed4059d21c789706735dbe2b532f6afc16f06264d87f103d510cf74f92e367"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_361f2c6e51638ae2e3d8147f5ea892fe45720b29fcb78a7350838b1cff990d84",
+          "gl2_message_id": "h_b7e5098987b2c9b2a1f8a50561af91b84ce0222da25f8de63692aa4ea64a4e57",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 29,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:35:45.253Z",
+          "message": "message h_85b7aaedf0d7b49a1f6eb478c987a2c8c580fe9dda2aac376bd5545fa8bca538"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_98cb07649d984f576baa0496e9ba71d1b7a3be77410c3f4af80b12f3aaf7ba4c",
+          "gl2_message_id": "h_303a063ac5bf0c0da1f6af4952dd35532551f60a1b8f7186528f0148fc0faabb",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 30,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:36:12.277Z",
+          "message": "message h_85b7aaedf0d7b49a1f6eb478c987a2c8c580fe9dda2aac376bd5545fa8bca538"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_457ebee4ab9dfa4a39ec405dee10f85f11788157412e076f49030df661c23629",
+          "gl2_message_id": "h_ae3826a822b67e7c6916241c3dd76ce680afc8fe566eb61b54d45c7dcb36a651",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 31,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:36:27.235Z",
+          "message": "message h_85b7aaedf0d7b49a1f6eb478c987a2c8c580fe9dda2aac376bd5545fa8bca538"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_603ded5ef15bca0d10cd1d10accfb7817f2f47899448b5ca27096b457e3b2e32",
+          "gl2_message_id": "h_5b630a1e4142e8cbe45a95e934c26557da28f72420ad5836dd6df29f2c85476f",
+          "filebeat_container_name": "h_d0909958301af31e830cfca7bcfe55d948d3856624e68ccefad9d7a85978ac66",
+          "filebeat_container_labels_com_docker_compose_service": "h_d809203a08a2c3f99e972884ab75922c9f5348963ec2c2914a438efb36487325",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 32,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:36:42.758Z",
+          "message": "message h_ba3b9c27310d636d46597da127ac2850cafeb4b7598af035e917249e32562df0"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_db9b3c34c7b04ce446083a57f8373db670e3ac60b28b2764fb065aef4a378038",
+          "gl2_message_id": "h_e08ca360541a88642680ebd98860b61a84defdf3032b7ff6a49e869ea8456b9d",
+          "filebeat_container_name": "h_d0909958301af31e830cfca7bcfe55d948d3856624e68ccefad9d7a85978ac66",
+          "filebeat_container_labels_com_docker_compose_service": "h_d809203a08a2c3f99e972884ab75922c9f5348963ec2c2914a438efb36487325",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 33,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:36:45.245Z",
+          "message": "message h_ba3b9c27310d636d46597da127ac2850cafeb4b7598af035e917249e32562df0"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_6967dc58cf260e92561e93510f4453a6aa3a801a10bd4d9b1d6649d9a5f3ee13",
+          "gl2_message_id": "h_25a090a916fb5e625322f06279c0be774d24fbc68c22b7a2ca4db93adbddf4aa",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 34,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:36:55.191Z",
+          "message": "message h_85b7aaedf0d7b49a1f6eb478c987a2c8c580fe9dda2aac376bd5545fa8bca538"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_b52eb2dc84a86cc252bdec246c7a91e01f003d4841310ac7a66241fe3a4acd51",
+          "gl2_message_id": "h_f1fd5351c5728bb8ec065b6e2d96bc1f8f0401ecc438dcdf959363e74317a833",
+          "filebeat_container_name": "h_d0909958301af31e830cfca7bcfe55d948d3856624e68ccefad9d7a85978ac66",
+          "filebeat_container_labels_com_docker_compose_service": "h_d809203a08a2c3f99e972884ab75922c9f5348963ec2c2914a438efb36487325",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 35,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:37:03.670Z",
+          "message": "message h_ba3b9c27310d636d46597da127ac2850cafeb4b7598af035e917249e32562df0"
+        }
+      },
+      {
+        "message": {
+          "_id": "h_1a5bc93dc01f63609290eaa30ca8c7d85783907faddacd4bfefe7e9929274010",
+          "gl2_message_id": "h_76e76ad333d492a5e81fd50ef49d8a0af734d31f318e25617945ce409c99510e",
+          "filebeat_container_name": "h_839f6008042f0cda36e92d5539d5c53e79de4f77cc54ae83704a02791500f816",
+          "filebeat_container_labels_com_docker_compose_service": "h_267abe723f2dc9123ed77f706c9dbb375d459cd67dcfeaab229474c8cc496798",
+          "filebeat_physical_server": "h_83540d3b38f5ccc101d1ead745f801ea3a160de9aeb283de046b50f8a77dbbf0",
+          "log_seq": 36,
+          "level": "ERROR",
+          "timestamp": "2026-11-20T09:37:32.987Z",
+          "message": "message h_85b7aaedf0d7b49a1f6eb478c987a2c8c580fe9dda2aac376bd5545fa8bca538"
+        }
+      }
+    ],
+    "total_results": 37
+  }
+}

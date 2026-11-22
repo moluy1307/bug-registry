@@ -1,0 +1,9 @@
+# The relay origin as it is before the registry rollout: everything goes to the relay. The rollback
+# rehearsal puts this config back on the edge to show that removing the registry leaves the relay
+# working and that clients then see no registry (the capability probe is no longer answered).
+{
+    auto_https off
+}
+:8080 {
+    reverse_proxy {$RELAY_UPSTREAM}
+}

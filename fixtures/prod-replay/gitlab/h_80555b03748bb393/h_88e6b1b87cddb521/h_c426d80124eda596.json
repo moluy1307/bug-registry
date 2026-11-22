@@ -1,0 +1,36 @@
+[
+  {
+    "closes_issue_iids": [
+      "h_cad5790e3d22f4b08f39d450b4729160517754d8a5da61b5e765a26355b4c279"
+    ],
+    "created_at": "2026-11-14T16:11:47.665Z",
+    "id": "h_3a3403ee25b458525e66d3763a9e82108eed7bab54614ce839ce9d7da7796b11",
+    "iid": "h_800ed7dca0f2bea79e794f584536c150d5016dacf82d4982eaa5614824ee0cde",
+    "merge_commit_sha": "f8106f6d0d856715ff8cdf2b3ba0f07f0fd52b0e",
+    "merged_at": "2026-11-14T16:28:22.584Z",
+    "project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+    "sha": "de38cf8c64ebf3b06eb67dcd5490a4a0761dd59e",
+    "source_project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+    "squash_commit_sha": "fe5733cc64c1a2111dbf0f89a0537b701fa045ed",
+    "state": "merged",
+    "target_project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+    "updated_at": "2026-11-14T16:28:24.241Z"
+  },
+  {
+    "closes_issue_iids": [
+      "h_94c4f2de9ac94578390a605a7a78b0fe1c04206cf18befbe0e19f38fa1c00fa0"
+    ],
+    "created_at": "2026-11-14T18:17:08.603Z",
+    "id": "h_96050a8c9d6ea7e3112827f1c487fa86b991afe52bbd00a4d8f3b599e9a0c83a",
+    "iid": "h_e438a438520ad7c93b8c7816c87fdf5454bffa4f1d3f2104799348065a3eb7ec",
+    "merge_commit_sha": "05ece65eb3b699550c68a6c382564e6e49d1134b",
+    "merged_at": "2026-11-14T18:22:12.617Z",
+    "project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+    "sha": "08b66d94135165e3936de762aafb7db397b4a8d5",
+    "source_project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+    "squash_commit_sha": "4523255f5dc149132a8bc822c061cd078e145a0b",
+    "state": "merged",
+    "target_project_id": "h_0e998f1f235e1b550982d4f3577ee3aa0f77c7241a36209c2edf2ae2df7f1e5e",
+    "updated_at": "2026-11-14T18:22:14.321Z"
+  }
+]
