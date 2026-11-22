@@ -30,12 +30,8 @@ WEBHOOKS = '/v1/webhooks/{source}'
 IMPLEMENTED = {(OCC, 'post'), (BUG, 'get'), (AXES, 'post'), (DECISIONS, 'post'), (MESSAGES, 'get'), (WEBHOOKS, 'post')}
 # Served but not in the contract: the axis read used by operators and the loopback metrics.
 EXTRA = {(AXES, 'get'), ('/metrics', 'get')}
-KNOWN_GAPS = {
-    (OCC, 'post', 400): 'malformed occurrence body; the spec lists no 400',
-    (BUG, 'get', 400): 'bug id that is not a UUID; the spec lists no 400',
-    (AXES, 'post', 401): 'invalid identity proof; the spec lists no 401 for axis writes',
-    (DECISIONS, 'post', 401): 'invalid identity proof; the spec lists no 401 for decisions',
-}
+# Statuses served but missing from the spec. Empty: the spec now lists every status the server returns.
+KNOWN_GAPS = {}
 
 
 class TestVerifier:
