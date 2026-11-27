@@ -1,0 +1,9 @@
+#!/bin/sh
+# Sourced by the nginx entrypoint before its envsubst step. Never interpolate
+# arbitrary configuration into a security header.
+case "${REGISTRY_BUZZ_FRAME_ORIGIN:-}" in
+  '') REGISTRY_FRAME_ANCESTORS="'none'" ;;
+  'http://tauri.localhost'|'tauri://localhost') REGISTRY_FRAME_ANCESTORS="$REGISTRY_BUZZ_FRAME_ORIGIN" ;;
+  *) echo 'Invalid REGISTRY_BUZZ_FRAME_ORIGIN' >&2; exit 1 ;;
+esac
+export REGISTRY_FRAME_ANCESTORS

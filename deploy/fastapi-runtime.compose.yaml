@@ -1,0 +1,23 @@
+# Explicit alternative API overlay. Validate in a lab before replacing a deployment.
+services:
+  api:
+    image: ${REGISTRY_FASTAPI_IMAGE:?set image built from deploy/Dockerfile.fastapi}
+    command: ["uvicorn", "api.fastapi_runtime_experimental:app", "--host", "0.0.0.0", "--port", "56203", "--no-server-header", "--no-proxy-headers", "--ssl-certfile", "/run/secrets/registry_gui_tls_cert", "--ssl-keyfile", "/run/secrets/registry_gui_tls_key"]
+    environment:
+      REGISTRY_FASTAPI_STANDALONE: ${REGISTRY_FASTAPI_STANDALONE:-disabled}
+      REGISTRY_TENANT_ID: ${REGISTRY_TENANT_ID:-}
+      REGISTRY_PROJECT_ID: ${REGISTRY_PROJECT_ID:-}
+      REGISTRY_GUI_USER: ${REGISTRY_GUI_USER:-}
+      REGISTRY_GUI_PASSWORD_FILE: /run/secrets/registry_gui_password
+      REGISTRY_GUI_PUBLIC_HOST: ${REGISTRY_GUI_PUBLIC_HOST:-}
+      REGISTRY_GUI_HTTPS_ENFORCED: enabled
+      REGISTRY_GUI_CHANNEL_NAMES: ${REGISTRY_GUI_CHANNEL_NAMES:-}
+    secrets: [registry_gui_password, registry_gui_tls_cert, registry_gui_tls_key]
+
+secrets:
+  registry_gui_password:
+    file: ${REGISTRY_GUI_PASSWORD_PATH:?set viewer password file}
+  registry_gui_tls_cert:
+    file: ${REGISTRY_GUI_TLS_CERT_PATH:?set TLS certificate file}
+  registry_gui_tls_key:
+    file: ${REGISTRY_GUI_TLS_KEY_PATH:?set TLS key file}

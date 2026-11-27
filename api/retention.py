@@ -26,7 +26,8 @@ import time
 import psycopg
 
 SETTINGS = ('RETENTION_INBOX_DAYS', 'RETENTION_SEMANTIC_IDENTITY_DAYS', 'RETENTION_IDEMPOTENCY_DAYS',
-            'RETENTION_QUARANTINE_DAYS', 'RETENTION_DEAD_LETTER_DAYS', 'RETENTION_OUTBOX_DAYS')
+            'RETENTION_QUARANTINE_DAYS', 'RETENTION_DEAD_LETTER_DAYS', 'RETENTION_OUTBOX_DAYS',
+            'RETENTION_GITLAB_NATIVE_BODY_DAYS','RETENTION_GOCLAW_REJECTED_DRAFT_DAYS')
 
 AGED = '{c} IS NOT NULL AND {c} < now() - make_interval(days => %s)'
 AGED_EPOCH = '{c} IS NOT NULL AND {c} < extract(epoch FROM now()) - %s::int * 86400'
@@ -42,6 +43,8 @@ TARGETS = (
     ('idempotency_keys', 'RETENTION_IDEMPOTENCY_DAYS', 'idempotency_keys', AGED_EPOCH.format(c='created_at'), True),
     ('semantic_identities', 'RETENTION_SEMANTIC_IDENTITY_DAYS', 'inbox_identities',
      'retain_until IS NOT NULL AND retain_until < extract(epoch FROM now())', False),
+    ('goclaw_rejected_drafts','RETENTION_GOCLAW_REJECTED_DRAFT_DAYS','goclaw_solution_draft',
+     AGED.format(c='created_at')+" AND state='rejected'",True),
 )
 
 

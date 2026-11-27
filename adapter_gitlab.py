@@ -25,7 +25,7 @@ import json
 import time
 
 BUG_REF = re.compile(r'bug-registry:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})')
-CLOSES = re.compile(r'(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)', re.IGNORECASE)
+CLOSES = re.compile(r'\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*#(\d+)', re.IGNORECASE)
 MR_STATE = {'opened': 'opened', 'reopened': 'opened', 'merged': 'merged', 'closed': 'closed', 'locked': 'unknown'}
 PIPELINE_STATE = {'created': 'pending', 'waiting_for_resource': 'pending', 'preparing': 'pending', 'pending': 'pending',
                   'scheduled': 'pending', 'running': 'running', 'success': 'passed', 'failed': 'failed', 'canceled': 'canceled'}
@@ -162,7 +162,7 @@ def _apply_mr(registry, e, actor):
                     VALUES (%s,%s,%s,%s,%s,%s,%s,'evidence')''', (*scope,e['state'],e['event_time'],time.time()))
         outcome = 'evidence'
     else:
-        outcome = registry.merge_request_event(e['gitlab_project_id'], e['mr_id'], e['state'], e['event_time'], e.get('merge_commit'))
+        outcome = registry.merge_request_event(e['gitlab_project_id'], e['mr_id'], e['state'], e['event_time'], e.get('merge_commit'), url=e.get('url'))
     with registry.connect() as db:
         if e.get('squash_commit'):
             db.execute('UPDATE merge_requests SET squash_commit=%s WHERE tenant_id=%s AND project_id=%s AND gitlab_project_id=%s AND mr_id=%s', (e['squash_commit'],registry.tenant_id,registry.project_id,e['gitlab_project_id'],e['mr_id']))
@@ -172,7 +172,7 @@ def _apply_mr(registry, e, actor):
     bugs = set(_existing_bugs(registry, e.get('bug_refs', [])))
     if e.get('closes'):
         with registry.connect() as db:
-            for row in db.execute('SELECT bug_id FROM gitlab_issue_links WHERE tenant_id=%s AND project_id=%s AND gitlab_project_id=%s AND issue_iid=ANY(%s)',
+            for row in db.execute('SELECT bug_id FROM trusted_gitlab_issue_links WHERE tenant_id=%s AND project_id=%s AND gitlab_project_id=%s AND issue_iid=ANY(%s)',
                                   (registry.tenant_id, registry.project_id, e['gitlab_project_id'], e['closes'])).fetchall():
                 bugs.add(str(row['bug_id']))
     for bug in sorted(bugs):
@@ -241,9 +241,12 @@ def receive_webhook(dsn, registry, event_header, delivery_id, timestamp, body, s
 
 
 def _apply_issue(registry, e):
+    from registry import lock_issue_evidence_scope
     added = 0
-    for bug in _existing_bugs(registry, e['bug_refs']):
-        with registry.connect() as db:
+    bugs = _existing_bugs(registry, e['bug_refs'])
+    with registry.connect() as db:
+        lock_issue_evidence_scope(db,registry.tenant_id,registry.project_id)
+        for bug in bugs:
             added += db.execute('''INSERT INTO gitlab_issue_links (tenant_id,project_id,gitlab_project_id,issue_iid,bug_id,state,event_time) VALUES (%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (tenant_id,project_id,gitlab_project_id,issue_iid,bug_id) DO UPDATE SET state=excluded.state, event_time=excluded.event_time
                 WHERE gitlab_issue_links.event_time < excluded.event_time RETURNING 1''',
@@ -254,9 +257,16 @@ def _apply_issue(registry, e):
 def _apply_pipeline(registry, e):
     scope = (registry.tenant_id, registry.project_id)
     with registry.connect() as db:
+        if e.get('mr_id'):
+            # The outbox trigger and axis update both touch linked bugs; lock
+            # bugs in a stable order before either to avoid lock inversion.
+            db.execute('''SELECT b.id FROM bugs b JOIN bug_merge_requests l
+                ON (b.tenant_id,b.project_id,b.id)=(l.tenant_id,l.project_id,l.bug_id)
+                WHERE l.tenant_id=%s AND l.project_id=%s AND l.gitlab_project_id=%s AND l.mr_id=%s
+                ORDER BY b.id FOR UPDATE OF b''', (*scope, e['gitlab_project_id'], e['mr_id'])).fetchall()
         row = db.execute('''INSERT INTO gitlab_pipelines (tenant_id,project_id,gitlab_project_id,pipeline_id,mr_id,state,native_status,event_time,url) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (tenant_id,project_id,gitlab_project_id,pipeline_id) DO UPDATE SET state=excluded.state,native_status=excluded.native_status,event_time=excluded.event_time,
-            mr_id=coalesce(excluded.mr_id,gitlab_pipelines.mr_id),url=excluded.url WHERE gitlab_pipelines.event_time < excluded.event_time RETURNING 1''',
+            mr_id=coalesce(excluded.mr_id,gitlab_pipelines.mr_id),url=coalesce(excluded.url,gitlab_pipelines.url) WHERE gitlab_pipelines.event_time < excluded.event_time RETURNING 1''',
                          (*scope, e['gitlab_project_id'], e['pipeline_id'], e.get('mr_id'), e['state'], e['native_status'], e['event_time'], e.get('url'))).fetchone()
         if not row:
             return 'evidence'

@@ -1,0 +1,1 @@
+DROP INDEX issue_dispatch_claims_run_unique;

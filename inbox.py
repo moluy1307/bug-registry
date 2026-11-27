@@ -26,6 +26,9 @@ class DeliveryConflict(ValueError):
 class Unprocessable(ValueError):
     """An authenticated delivery that fails the Delivery schema."""
 
+class DeferredProcessing(Exception):
+    """A valid delivery needs evidence that is not available yet."""
+
 def _webhook_config(source):
     prefix = 'REGISTRY_WEBHOOK_' + source.upper()
     tenant_id = os.environ.get(prefix + '_TENANT', '')
@@ -91,9 +94,14 @@ def validate_delivery(source, envelope):
         gp, mr = _text(payload, 'gitlab_project_id'), _text(payload, 'mr_id')
         identity = [gp, mr, state, merge_commit] if terminal else [gp, mr, _text(payload, 'event_time'), state]
     elif kind == 'pipeline':
-        _closed(payload, ('kind', 'gitlab_project_id', 'pipeline_id', 'state', 'event_time', 'url'))
+        _closed(payload, ('kind', 'gitlab_project_id', 'pipeline_id', 'mr_id', 'state', 'native_status', 'event_time', 'url'))
         state = payload.get('state')
         if state not in ('pending', 'running', 'passed', 'failed', 'canceled', 'unknown'): raise Unprocessable('state')
+        _text(payload, 'mr_id', required=False, min_length=1)
+        native = _text(payload, 'native_status', required=False, min_length=1)
+        native_states = {'created':'pending', 'waiting_for_resource':'pending', 'preparing':'pending', 'pending':'pending',
+                         'scheduled':'pending', 'running':'running', 'success':'passed', 'failed':'failed', 'canceled':'canceled'}
+        if native is not None and native_states.get(native, 'unknown') != state: raise Unprocessable('native_status')
         _text(payload, 'url', required=False)
         identity = [_text(payload, 'gitlab_project_id'), _text(payload, 'pipeline_id'), _text(payload, 'event_time'), state]
     elif kind == 'deployment':
@@ -173,19 +181,25 @@ def accept(dsn, source, delivery_id, timestamp, body, signature, process=None, n
             _store(db, key, body_hash, body, receipt_id, 'quarantined', kind, 'semantic_conflict', delta, identity_hash, content_hash, received_at, response, True)
             return 202, response
         response = {'result': 'processed', 'receipt_id': receipt_id, 'processing': 'pending'}
+        finished = False
         if process is not None:
-            outcome = process(db, [tenant_id, project_id], source, body)
+            try:
+                outcome = process(db, [tenant_id, project_id], source, body)
+            except DeferredProcessing:
+                outcome = {'result': 'pending'}
             if not isinstance(outcome, dict): raise TypeError('adapter returned no result')
             if outcome.get('result') == 'dead_letter':
                 reason = outcome.get('reason') if outcome.get('reason') in ('event_time_in_future', 'event_outside_retention_window') else 'unprocessable'
                 response = {'result': 'dead_letter', 'receipt_id': receipt_id, 'reason': reason}
                 _store(db, key, body_hash, body, receipt_id, 'dead_letter', kind, reason, None, None, None, received_at, response, True)
                 return 202, response
-            response = {'result': 'processed', 'receipt_id': receipt_id, 'processing': 'done'}
+            if outcome.get('result') != 'pending':
+                finished = True
+                response = {'result': 'processed', 'receipt_id': receipt_id, 'processing': 'done'}
         retain_until = max(event_time, received_at) + window if window is not None else None
         db.execute('''INSERT INTO inbox_identities (tenant_id,project_id,source,kind,identity_hash,receipt_id,content_hash,received_at,retain_until)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)''', (tenant_id, project_id, source, kind, identity_hash, receipt_id, content_hash, received_at, retain_until))
-        _store(db, key, body_hash, body, receipt_id, 'processed', kind, None, delta, identity_hash, content_hash, received_at, response, process is not None)
+        _store(db, key, body_hash, body, receipt_id, 'processed', kind, None, delta, identity_hash, content_hash, received_at, response, finished)
         return 200, response
 
 def _store(db, key, body_hash, body, receipt_id, status, kind, reason, delta, identity_hash, content_hash, received_at, response, finished):

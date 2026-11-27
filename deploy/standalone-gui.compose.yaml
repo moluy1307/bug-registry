@@ -1,0 +1,44 @@
+# Optional read-only GUI overlay for stack.compose.yaml. Explicitly provision
+# TLS files and viewer credential outside the repository; no migration runs.
+services:
+  # The annotation API builds links from server-owned configuration.  The
+  # standalone viewer does not require the Buzz-identity viewer overlay.
+  api:
+    environment:
+      REGISTRY_GUI_ORIGIN: ${REGISTRY_GUI_PUBLIC_ORIGIN:?set public HTTPS origin for bug links}
+      REGISTRY_GUI_CHANNEL_ID: ${REGISTRY_GUI_CHANNEL_ID:?set channel ID for the configured project}
+      REGISTRY_STORE_ALERT_TITLES: ${REGISTRY_STORE_ALERT_TITLES:-disabled}
+      REGISTRY_STORE_ALERT_STACK_LOCATIONS: ${REGISTRY_STORE_ALERT_STACK_LOCATIONS:-disabled}
+      REGISTRY_STORE_ALERT_ERROR_EXCERPT: ${REGISTRY_STORE_ALERT_ERROR_EXCERPT:-disabled}
+      REGISTRY_GRAYLOG_PUBLIC_ORIGIN: ${REGISTRY_GRAYLOG_PUBLIC_ORIGIN:-}
+  standalone-gui:
+    image: ${REGISTRY_STANDALONE_GUI_IMAGE:?set the image built using deploy/Dockerfile.standalone}
+    environment:
+      REGISTRY_DATABASE_URL: postgresql://registry:${REGISTRY_DB_PASSWORD:?set database password}@db:5432/registry?connect_timeout=5
+      REGISTRY_TENANT_ID: ${REGISTRY_TENANT_ID:?set fixed tenant}
+      REGISTRY_PROJECT_ID: ${REGISTRY_PROJECT_ID:?set fixed project}
+      REGISTRY_GUI_USER: ${REGISTRY_GUI_USER:?set viewer username}
+      REGISTRY_GUI_PASSWORD_FILE: /run/secrets/registry_gui_password
+      REGISTRY_GUI_BIND_HOST: 0.0.0.0
+      REGISTRY_GUI_PORT: '55885'
+      REGISTRY_GUI_PUBLIC_HOST: ${REGISTRY_GUI_PUBLIC_HOST:?set exact HTTPS host and port}
+      REGISTRY_GUI_TLS_CERT: /run/secrets/registry_gui_tls_cert
+      REGISTRY_GUI_TLS_KEY: /run/secrets/registry_gui_tls_key
+      REGISTRY_GRAYLOG_PUBLIC_ORIGIN: ${REGISTRY_GRAYLOG_PUBLIC_ORIGIN:-}
+      REGISTRY_GUI_CHANNEL_NAMES: ${REGISTRY_GUI_CHANNEL_NAMES:-}
+    secrets: [registry_gui_password, registry_gui_tls_cert, registry_gui_tls_key]
+    networks: [registry-db]
+    ports: ['127.0.0.1:${REGISTRY_GUI_HTTPS_PORT:-55885}:55885']
+    depends_on: {db: {condition: service_healthy}}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  registry_gui_password:
+    file: ${REGISTRY_GUI_PASSWORD_PATH:?set viewer password file}
+  registry_gui_tls_cert:
+    file: ${REGISTRY_GUI_TLS_CERT_PATH:?set TLS certificate file}
+  registry_gui_tls_key:
+    file: ${REGISTRY_GUI_TLS_KEY_PATH:?set TLS private key file}

@@ -33,9 +33,10 @@ def apply_payload(registry, payload, links):
     if kind == 'merge_request' and hasattr(registry, 'merge_request_event'):
         # The registry stores MR events per MR and derives code_change for every linked bug itself.
         try:
+            kwargs = {'url': payload['url']} if payload.get('url') else {}
             outcome = registry.merge_request_event(payload['gitlab_project_id'], payload['mr_id'], payload['state'], unix(payload['event_time']),
                                                    payload.get('merge_commit'), payload.get('revert_commit'),
-                                                   unix(payload['merged_at']) if payload.get('merged_at') else None)
+                                                   unix(payload['merged_at']) if payload.get('merged_at') else None, **kwargs)
         except ValueError as exc:
             if str(exc) in DEAD_LETTER:
                 return {'result': 'dead_letter', 'reason': str(exc).replace(' ', '_')}
@@ -57,7 +58,9 @@ def apply_payload(registry, payload, links):
                 applied.append(str(bug_id))
         return {'result': 'processed', 'applied': applied}
     if kind == 'pipeline':
-        return {'result': 'processed', 'applied': [], 'evidence_only': True}
+        import adapter_gitlab
+        event = dict(payload, event_time=unix(payload['event_time']), native_status=payload.get('native_status') or 'unknown')
+        return {'result': 'processed', 'outcome': adapter_gitlab.apply(registry, [event])[0]}
     return {'result': 'dead_letter', 'reason': 'unprocessable'}
 
 

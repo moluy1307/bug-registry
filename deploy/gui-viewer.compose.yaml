@@ -1,0 +1,22 @@
+# Optional overlay for the experimental GUI viewer identity flow. The relay
+# origin and pinned public key must be verified by the operator. This file
+# does not expose ports. A trusted TLS edge must route to the GUI service.
+services:
+  gui:
+    image: ${REGISTRY_GUI_IMAGE:?set the verified GUI image}
+    environment:
+      REGISTRY_BUZZ_FRAME_ORIGIN: ${REGISTRY_BUZZ_FRAME_ORIGIN:-}
+    networks: [ingest]
+    depends_on: [api]
+    restart: unless-stopped
+  api:
+    environment:
+      REGISTRY_MEMBERSHIP_MODE: viewer
+      REGISTRY_RELAY_ORIGIN: ${REGISTRY_RELAY_ORIGIN:?set Buzz relay HTTPS origin}
+      REGISTRY_RELAY_PUBKEY: ${REGISTRY_RELAY_PUBKEY:?set pinned Buzz relay public key}
+      REGISTRY_GUI_PUBLIC_ORIGIN: ${REGISTRY_GUI_PUBLIC_ORIGIN:?set GUI HTTPS origin}
+      REGISTRY_GUI_ORIGIN: ${REGISTRY_GUI_PUBLIC_ORIGIN:?set GUI HTTPS origin}
+      REGISTRY_GUI_CHANNEL_ID: ${REGISTRY_GUI_CHANNEL_ID:?set authorized channel mapping}
+      REGISTRY_STORE_ALERT_TITLES: ${REGISTRY_STORE_ALERT_TITLES:-}
+      REGISTRY_GRAYLOG_PUBLIC_ORIGIN: ${REGISTRY_GRAYLOG_PUBLIC_ORIGIN:-}
+    networks: [relay-egress]

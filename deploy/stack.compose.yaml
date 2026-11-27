@@ -1,5 +1,5 @@
 # Bug registry stack (Komodo stack shape): its own PostgreSQL, the API and, per tenant/project, one
-# outbox worker, one containment worker and one jobs process. Rehearsed locally with
+# outbox worker, one status worker, one containment worker and one jobs process. Rehearsed locally with
 # tests/e2e/rehearsal.compose.yaml on top; nothing here has been deployed.
 #
 # - Secrets (database password, service key, webhook secrets, GitLab and Graylog tokens) come from the
@@ -8,8 +8,6 @@
 # - Migrations never run at start: `docker compose --profile ops run --rm migrate python migrate.py up`.
 # - The scope blocks below are placeholders. Copy one worker, containment and jobs block per real
 #   tenant/project with that scope's names and ports; never widen a process to two scopes.
-# - deploy/bind.py moves the processes' loopback listeners to REGISTRY_BIND_HOST so the proxy can reach
-#   the API and the monitoring network can scrape the workers. Ports stay unpublished.
 x-image: &image
   image: ${REGISTRY_IMAGE:?set REGISTRY_IMAGE to the registry image built from deploy/Dockerfile}
 
@@ -23,6 +21,13 @@ x-worker: &worker
   # The worker retries its database connection inside the process with bounded backoff, so a missing
   # DB is not an exit. It exits non-zero only on a scope or configuration refusal, so it is retried
   # three times and then left stopped instead of restarting in a loop.
+  restart: on-failure:3
+  depends_on: {db: {condition: service_healthy}}
+
+x-status: &status
+  <<: *image
+  command: ["python", "-m", "status_message"]
+  networks: [registry-db, relay-egress]
   restart: on-failure:3
   depends_on: {db: {condition: service_healthy}}
 
@@ -68,16 +73,16 @@ services:
 
   api:
     <<: *image
-    command: ["python", "deploy/bind.py", "server.py"]
+    command: ["uvicorn", "api.fastapi_runtime:app", "--host", "0.0.0.0", "--port", "56203", "--no-server-header", "--no-proxy-headers"]
     environment:
       <<: *db-url
       REGISTRY_BIND_HOST: "0.0.0.0"
       REGISTRY_PORT: "56203"
-      REGISTRY_PATH_PREFIX: /bug-registry/
-      REGISTRY_RELAY_ORIGIN: ${REGISTRY_RELAY_ORIGIN:?set REGISTRY_RELAY_ORIGIN to the public relay origin clients sign for}
-      REGISTRY_RELAY_ADDRESS: ${REGISTRY_RELAY_ADDRESS:-}
-      REGISTRY_SERVICE_KEY: ${REGISTRY_SERVICE_KEY:?set REGISTRY_SERVICE_KEY in the stack environment}
       REGISTRY_MEMBERSHIP_TIMEOUT: "1.0"
+      REGISTRY_INGEST_N8N: ${REGISTRY_INGEST_N8N:-}
+      REGISTRY_INGEST_N8N_TENANT: ${REGISTRY_INGEST_N8N_TENANT:-}
+      REGISTRY_INGEST_N8N_PROJECT: ${REGISTRY_INGEST_N8N_PROJECT:-}
+      REGISTRY_INGEST_N8N_ENVIRONMENT: ${REGISTRY_INGEST_N8N_ENVIRONMENT:-}
       # Each contract source gets its own secret and scope; an empty secret answers 403 (fail closed).
       REGISTRY_WEBHOOK_GITLAB: ${REGISTRY_WEBHOOK_GITLAB:-}
       REGISTRY_WEBHOOK_GITLAB_TENANT: ${REGISTRY_WEBHOOK_GITLAB_TENANT:-}
@@ -85,9 +90,7 @@ services:
       REGISTRY_WEBHOOK_N8N: ${REGISTRY_WEBHOOK_N8N:-}
       REGISTRY_WEBHOOK_N8N_TENANT: ${REGISTRY_WEBHOOK_N8N_TENANT:-}
       REGISTRY_WEBHOOK_N8N_PROJECT: ${REGISTRY_WEBHOOK_N8N_PROJECT:-}
-    # registry-db for its database, relay-proxy for the relay-origin proxy and the relay's private
-    # membership listener. Not published: only the proxy reaches it.
-    networks: [registry-db, relay-proxy]
+    networks: [registry-db, ingest]
     restart: unless-stopped
     depends_on: {db: {condition: service_healthy}}
 
@@ -110,6 +113,30 @@ services:
       REGISTRY_BIND_HOST: "0.0.0.0"
       REGISTRY_METRICS_HOST: "0.0.0.0"
       REGISTRY_METRICS_PORT: "56411"
+
+  status-example-tenant-example-project:
+    <<: *status
+    environment:
+      <<: *db-url
+      REGISTRY_TENANT_ID: example-tenant
+      REGISTRY_PROJECT_ID: example-project
+      REGISTRY_BUZZ_RELAY_URL: ${REGISTRY_BUZZ_RELAY_URL:?set REGISTRY_BUZZ_RELAY_URL}
+      REGISTRY_BOT_SECRET_KEY: ${REGISTRY_BOT_SECRET_KEY:?set REGISTRY_BOT_SECRET_KEY}
+      REGISTRY_STATUS_EDIT_MIN_INTERVAL: ${REGISTRY_STATUS_EDIT_MIN_INTERVAL:-30}
+      REGISTRY_STATUS_BOT_EVENTS_PER_MINUTE: ${REGISTRY_STATUS_BOT_EVENTS_PER_MINUTE:-50}
+      REGISTRY_STATUS_METRICS_PORT: "56798"
+
+  status-example-tenant-second-project:
+    <<: *status
+    environment:
+      <<: *db-url
+      REGISTRY_TENANT_ID: example-tenant
+      REGISTRY_PROJECT_ID: second-project
+      REGISTRY_BUZZ_RELAY_URL: ${REGISTRY_BUZZ_RELAY_URL:?set REGISTRY_BUZZ_RELAY_URL}
+      REGISTRY_BOT_SECRET_KEY: ${REGISTRY_BOT_SECRET_KEY:?set REGISTRY_BOT_SECRET_KEY}
+      REGISTRY_STATUS_EDIT_MIN_INTERVAL: ${REGISTRY_STATUS_EDIT_MIN_INTERVAL:-30}
+      REGISTRY_STATUS_BOT_EVENTS_PER_MINUTE: ${REGISTRY_STATUS_BOT_EVENTS_PER_MINUTE:-50}
+      REGISTRY_STATUS_METRICS_PORT: "56798"
 
   containment-example-tenant-example-project:
     <<: *containment
@@ -178,7 +205,6 @@ networks:
   monitoring:
     internal: true
   graylog-egress: {}
-  # Shared with the relay-origin proxy and the relay's private membership listener; the relay stack
-  # joins it as an external network under this name.
-  relay-proxy:
-    name: ${REGISTRY_RELAY_NETWORK:-bug-registry-relay-proxy}
+  ingest:
+    internal: true
+  relay-egress: {}

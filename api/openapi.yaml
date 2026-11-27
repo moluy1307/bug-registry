@@ -31,6 +31,71 @@ x-edge-routes:
       responses:
         '404': {description: Not routed}
 paths:
+  /v1/gui-auth-config:
+    get:
+      summary: Discover the configured Buzz relay origin for viewer-signed membership
+      security: []
+      responses:
+        '200': {description: Relay origin}
+        '404': {description: Viewer membership mode is not enabled}
+  /v1/tenants/{tenant}/projects/{project}/alerts/annotate:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/Project'
+    post:
+      summary: Record alert evidence and return bug status lines
+      description: Scoped HMAC ingest authentication; environment comes from REGISTRY_INGEST_<SOURCE>_ENVIRONMENT. Groups are rendered as up to three status and count lines followed by a remainder line.
+      security: [{IngestService: []}]
+      parameters:
+        - {name: X-Ingest-Source, in: header, required: true, schema: {type: string}}
+        - {name: X-Timestamp, in: header, required: true, schema: {type: integer}}
+        - {name: X-Signature, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [backlog], properties: {backlog: {type: array, items: {type: object}}}}
+      responses:
+        '200': {description: Bug ID and line, content: {application/json: {schema: {type: object, required: [bug_id, line], properties: {bug_id: {type: string, format: uuid}, line: {type: string}}}}}}
+        '400': {description: Invalid alert}
+        '401': {description: Invalid ingest authentication}
+        '403': {description: Wrong scope or client identity}
+        '409': {description: Changed occurrence evidence}
+        '503': {description: Registry or environment unavailable}
+  /v1/tenants/{tenant}/projects/{project}/channels/{channel}/bugs/{bug}/snapshot:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/Project'
+      - {name: channel, in: path, required: true, schema: {type: string}}
+      - {name: bug, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read a bug snapshot visible in the selected channel
+      description: Requires a signed Buzz identity and current channel membership. Timeline contains at most 50 axis observations, including rejected or stale outcomes; it is not the complete lifecycle event history.
+      security: [{BuzzNip98: []}]
+      responses:
+        '200': {description: Scoped bug snapshot}
+        '400': {description: Invalid bug identifier}
+        '401': {description: Authentication required}
+        '404': {description: Bug or channel not available to caller}
+        '503': {description: Identity, membership or database unavailable}
+  /v1/tenants/{tenant}/projects/{project}/channels/{channel}/bugs:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/Project'
+      - {name: channel, in: path, required: true, schema: {type: string}}
+    get:
+      summary: List canonical bugs bound to a channel the caller can access
+      description: Returns up to 100 bugs in descending bug-number order. Supply next_before as before for the next page. Every page checks current membership and fails closed if the authority is unavailable.
+      security: [{BuzzNip98: []}]
+      parameters:
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 100}}
+        - {name: before, in: query, required: false, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Visible bugs}
+        '400': {description: Invalid pagination parameters}
+        '401': {description: Authentication required}
+        '404': {description: Channel not available to caller}
+        '503': {description: Identity, membership or database unavailable}
   /v1/tenants/{tenant}/projects/{project}/occurrences:
     parameters:
       - $ref: '#/components/parameters/Tenant'
@@ -185,6 +250,221 @@ paths:
                   code: {const: idempotency_conflict}
         '404': {description: Missing or inaccessible resource}
         '503': {description: Membership authority unavailable}
+  /v1/tenants/{tenant}/projects/{project}/channels/{channel}/bugs/{bug}/claims/{claim}/release:
+    post:
+      summary: Release a verified failed claim (opt-in)
+      description: Requires fresh channel membership and an independently configured claim-release authority. Unknown or active runs cannot be released.
+      parameters:
+        - {name: tenant, in: path, required: true, schema: {type: string}}
+        - {name: project, in: path, required: true, schema: {type: string}}
+        - {name: channel, in: path, required: true, schema: {type: string}}
+        - {name: bug, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: claim, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        '200': {description: Failed claim released and audited}
+        '401': {description: Invalid identity}
+        '404': {description: Disabled or inaccessible}
+        '409': {description: Claim not eligible for release}
+        '503': {description: Authority unavailable}
+  /v1/tenants/{tenant}/projects/{project}/channels/{channel}/bugs/{bug}/issue-links:
+    post:
+      summary: Confirm a GitLab issue for a Buzz message (opt-in)
+      description: Requires authenticated scoped principal, fresh channel membership, server-side GitLab user permission and project-pinned readback. Disabled unless explicitly enabled and authorities are configured.
+      parameters:
+        - {name: tenant, in: path, required: true, schema: {type: string}}
+        - {name: project, in: path, required: true, schema: {type: string}}
+        - {name: channel, in: path, required: true, schema: {type: string}}
+        - {name: bug, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [buzz_event_id, issue_iid, reason]
+              properties:
+                buzz_event_id: {type: string, minLength: 1, maxLength: 200}
+                issue_iid: {type: string, pattern: '^[1-9][0-9]*$'}
+                reason: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        '200': {description: Confirmed or already linked}
+        '400': {description: Invalid request}
+        '401': {description: Invalid identity}
+        '404': {description: Disabled or inaccessible}
+        '409': {description: Ambiguous message binding}
+        '503': {description: Authority unavailable}
+  /v1/tenants/{tenant}/projects/{project}/channels/{channel}/bugs/{bug}/observations/confirm:
+    post:
+      summary: Confirm a stored MCP observation for an authorized bug (opt-in)
+      description: Reads the scoped inbox receipt and bound intent server-side; requires current viewer membership, GitLab permission and GitLab readback.
+      parameters:
+        - {name: tenant, in: path, required: true, schema: {type: string}}
+        - {name: project, in: path, required: true, schema: {type: string}}
+        - {name: channel, in: path, required: true, schema: {type: string}}
+        - {name: bug, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [call_id, tool_call_id, reason]
+              properties:
+                call_id: {type: string, format: uuid}
+                tool_call_id: {type: string, minLength: 1, maxLength: 200}
+                reason: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        '200': {description: Observation confirmed}
+        '400': {description: Invalid or mismatched observation}
+        '401': {description: Invalid identity}
+        '404': {description: Disabled or inaccessible}
+        '409': {description: Ambiguous binding}
+        '503': {description: Authority unavailable}
+  /v1/integrations/goclaw-callback:
+    post:
+      summary: Receive a scoped GoClaw async callback as unverified evidence
+      description: >-
+        Disabled by default. The HMAC signature is t=&lt;unix&gt;,v1=&lt;hex&gt; over
+        timestamp, a dot, and the exact request body. The server pins the tenant,
+        project and agent; the body does not authorize scope. A matched callback
+        is not verification of its output.
+      parameters:
+        - {name: X-Webhook-Signature, in: header, required: true, schema: {type: string}}
+        - {name: X-Webhook-Delivery-Id, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delivery_id, call_id, agent_id, status, metadata]
+              properties:
+                delivery_id: {type: string, format: uuid}
+                call_id: {type: string, format: uuid}
+                agent_id: {type: string, format: uuid}
+                status: {type: string, enum: [done, failed]}
+                output: {type: string}
+                metadata:
+                  type: object
+                  required: [bug_id]
+                  properties:
+                    bug_id: {type: string, format: uuid}
+      responses:
+        '200': {description: Stored or duplicate}
+        '400': {description: Invalid request}
+        '401': {description: Invalid signature}
+        '403': {description: Agent mismatch}
+        '404': {description: Integration disabled}
+        '409': {description: Delivery conflict}
+        '503': {description: Integration or database unavailable}
+  /v1/integrations/goclaw-mcp-observation:
+    post:
+      summary: Persist an authenticated MCP observation without linking an issue
+      description: Opt-in, HMAC-signed and server-scoped. A receipt is untrusted evidence until separately verified.
+      security: [{MCPObservationSignature: []}]
+      parameters:
+        - {name: X-Timestamp, in: header, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200': {description: Receipt persisted or duplicate}
+        '400': {description: Invalid payload}
+        '401': {description: Invalid signature}
+        '403': {description: Source scope mismatch}
+        '404': {description: Integration disabled}
+        '409': {description: Conflicting receipt}
+        '503': {description: Database or configuration unavailable}
+  /v1/integrations/issue-dispatch-claim:
+    post:
+      summary: Claim an audited issue's canonical bug for dispatch (lab only, opt-in)
+      description: Returns start only once. A persisted claim never expires and requires manual recovery; unknown and hold must not start Archon. No production settlement or reconciliation is implemented.
+      security: [{IssueDispatchClaimSignature: []}]
+      parameters:
+        - {name: X-Timestamp, in: header, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [project_id, issue_iid, delivery_id]
+              properties:
+                project_id: {type: string, pattern: '^[1-9][0-9]*$'}
+                issue_iid: {type: string, pattern: '^[1-9][0-9]*$'}
+                delivery_id: {type: string, format: uuid, description: Preallocated Archon run UUID.}
+      responses:
+        '200': {description: Start, hold, or unknown decision}
+        '400': {description: Invalid request or mismatched project}
+        '401': {description: Invalid service signature}
+        '404': {description: Integration disabled}
+        '503': {description: Integration or database unavailable}
+  /v1/integrations/gitlab-issue-link:
+    post:
+      summary: Link an issue using a trusted scoped integration (opt-in)
+      description: Only a separately authorized integration may use this route. HMAC signs timestamp dot exact body. Tenant, project, GitLab project and actor are pinned server-side. Buzz membership does not grant this permission.
+      security: [{IssueLinkSignature: []}]
+      parameters:
+        - {name: X-Timestamp, in: header, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [issue_iid, evidence]
+              oneOf:
+                - {required: [bug_id], not: {anyOf: [{required: [channel_id]}, {required: [buzz_event_id]}]}}
+                - {required: [channel_id, buzz_event_id], not: {required: [bug_id]}}
+              properties:
+                bug_id: {type: string, format: uuid}
+                channel_id: {type: string, minLength: 1, maxLength: 200}
+                buzz_event_id: {type: string, minLength: 1, maxLength: 200}
+                issue_iid: {type: string, pattern: '^[1-9][0-9]*$'}
+                evidence: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        '200': {description: Link created or already exists}
+        '400': {description: Invalid request or unverified issue}
+        '401': {description: Invalid service signature}
+        '404': {description: Integration disabled or message binding unavailable}
+        '409': {description: Message is associated with multiple canonical bugs}
+        '503': {description: Integration unavailable}
+  /v1/webhooks/gitlab-native:
+    post:
+      summary: Accept a native GitLab merge-request or issue webhook (opt-in)
+      description: Authenticated project-pinned lab intake. HTTP 200 confirms a durable raw receipt, not application of the event. This endpoint is disabled by default. Scope comes from server configuration, not the payload. Native bodies can contain sensitive metadata.
+      security: [{GitLabNativeToken: []}]
+      parameters:
+        - {name: X-Gitlab-Event-UUID, in: header, required: true, schema: {type: string, format: uuid}}
+        - {name: X-Gitlab-Event, in: header, required: true, schema: {type: string, enum: [Merge Request Hook, Issue Hook]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [object_kind, project, object_attributes]}
+      responses:
+        '200': {description: Receipt stored or identical delivery already received}
+        '400': {description: Invalid event or delivery identifier}
+        '403': {description: Incorrect token or pinned project}
+        '404': {description: Endpoint disabled}
+        '409': {description: Delivery identifier reused with another body}
+        '503': {description: Database unavailable}
   /v1/webhooks/{source}:
     parameters:
       - {name: source, in: path, required: true, schema: {type: string, enum: [n8n, gitlab, archon, glitchtip]}}
@@ -220,6 +500,10 @@ paths:
         '503': {description: Inbox unavailable; retry same ID and body}
 components:
   securitySchemes:
+    MCPObservationSignature: {type: apiKey, in: header, name: X-Signature, description: Dedicated HMAC-SHA256 service secret.}
+    IssueDispatchClaimSignature: {type: apiKey, in: header, name: X-Signature, description: Dedicated HMAC-SHA256 service secret distinct from other integrations.}
+    IssueLinkSignature: {type: apiKey, in: header, name: X-Signature, description: Dedicated HMAC-SHA256 service secret; separate from all webhook and ingest secrets.}
+    GitLabNativeToken: {type: apiKey, in: header, name: X-Gitlab-Token, description: GitLab project webhook secret pinned to one server-side scope and project.}
     IngestService: {type: apiKey, in: header, name: X-Signature, description: 'Trusted ingest only. HMAC-SHA256 (lowercase hex) over the ASCII X-Timestamp value, a dot and the exact body bytes, keyed with REGISTRY_INGEST_<SOURCE> where SOURCE is X-Ingest-Source upper-cased. X-Timestamp must be within 300 seconds of the server clock. The secret is configured server-side with its tenant and project, and that scope must equal the path scope. A request with an Authorization header and no X-Ingest-Source is a client principal and gets 403.'}
     BuzzNip98: {type: http, scheme: Nostr, description: Kind 27235 signed for the exact public URL and method and body hash.}
     WebhookHmac: {type: apiKey, in: header, name: X-Signature, description: 'HMAC-SHA256 (lowercase hex) over the ASCII X-Timestamp value, a dot and the exact body bytes, keyed with REGISTRY_WEBHOOK_<SOURCE>; the signed body tenant and project must equal REGISTRY_WEBHOOK_<SOURCE>_TENANT / _PROJECT.'}
@@ -333,7 +617,9 @@ components:
         kind: {const: pipeline}
         gitlab_project_id: {type: string}
         pipeline_id: {type: string}
+        mr_id: {type: string, minLength: 1, description: Explicitly associated merge request IID, when known.}
         state: {type: string, enum: [pending, running, passed, failed, canceled, unknown]}
+        native_status: {type: string, minLength: 1, description: Native GitLab status when available; it must agree with the normalized state.}
         event_time: {type: string, format: date-time}
         url: {type: string, format: uri}
       description: Adapter-normalized values. GitLab created, waiting_for_resource, preparing, pending and scheduled map to pending; running to running; success to passed; failed to failed; canceled to canceled; skipped, manual and unrecognized states to unknown. Preserve the native status in adapter evidence; unknown is not a successful CI result.

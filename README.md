@@ -4,7 +4,7 @@ A service that follows one bug from the error log to the deployed fix and shows 
 
 Status: not deployed anywhere yet. Everything below runs on loopback against disposable local containers. The rollout steps and the open items before a first deployment are in [`docs/runbook.md`](docs/runbook.md). The outbox worker assumes its receiver honors `Idempotency-Key`.
 
-Layout: the core (lifecycle, registry, inbox, outbox, deployment linkage) is at the top level; `api/` is the HTTP service and its contract `api/openapi.yaml`; `ingest/` holds the source adapters (Graylog, GitLab, chat binding) and the sanitizer for captured samples; `identity/` is the signed-request verifier; `migrations/` the reviewed SQL; `deploy/` the stack and the edge proxy; `tests/e2e/` the end-to-end suite and the release rehearsal. The relay build and some identity tests read the Buzz source from `BUZZ_SOURCE` (default: a `buzz` checkout next to this repository).
+Layout: `domain/` contains lifecycle and correlation rules; `application/` contains use cases and views; `infrastructure/` contains PostgreSQL and service adapters. `registry.py` remains the compatibility facade and some services are still top-level. `api/` holds HTTP boundaries and `api/openapi.yaml`; `ingest/` handles source ingestion; `identity/` handles request verification; `migrations/` contains SQL; `deploy/` contains deployment assets; `tests/` contains unit, integration and end-to-end tests. The relay build and some identity tests read the Buzz source from `BUZZ_SOURCE` (default: a `buzz` checkout next to this repository).
 
 Requirements: Python 3.12, `psycopg[binary]==3.2.13`, Docker with Compose, the `coincurve` pinned in `identity/requirements.txt` (served verifier and membership), and PyYAML for the OpenAPI conformance test. Run every command from this directory.
 
@@ -26,8 +26,10 @@ The password is a local fixture value; use the port you chose in the URL.
 
 Plain numbered SQL files in `migrations/`, each `NNN_name.up.sql` with a `NNN_name.down.sql`. `migrate.py` applies them in order, one transaction per file, records a checksum per file and refuses to run when an applied file changed. The server never runs migrations.
 
+The default profile is `production`, including when running the script directly outside the image. Lab-only migrations require an explicit `REGISTRY_MIGRATION_PROFILE=all` and a disposable database. The runner refuses a profile switch when the database contains applied migrations outside the selected profile; it never removes them automatically. Existing migration names and checksums are unchanged.
+
 ```powershell
-python migrate.py up      # apply every pending migration
+python migrate.py up      # apply pending production-profile migrations
 python migrate.py status  # applied / pending per migration
 python migrate.py down    # reverse every applied migration, newest first
 python migrate.py down --to 001_outbox  # retain the named applied migration and earlier ones
@@ -104,6 +106,11 @@ With the database up, migrations applied and `REGISTRY_DATABASE_URL` set:
 ```powershell
 python -m unittest discover
 ```
+
+Core tests live in `tests/unit` and `tests/integration`; discovery retains the
+existing default suite. To run the unit subset alone, use
+`python -m unittest discover -s tests/unit`. The optional end-to-end suite has
+separate prerequisites and commands in `tests/e2e/test-matrix.md`.
 
 The tests create their own rows under random tenant and project ids, start real worker processes on free ports and need no network beyond loopback.
 

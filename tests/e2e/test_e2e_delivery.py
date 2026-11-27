@@ -25,7 +25,7 @@ import harness
 import inbox
 from registry import Registry
 from server import make_server
-from testsupport import WINDOW, start_worker, stop_worker
+from tests.support import WINDOW, start_worker, stop_worker
 
 SECRET = 'fixture-secret-e2e-delivery'
 

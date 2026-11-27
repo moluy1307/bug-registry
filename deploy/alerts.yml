@@ -49,6 +49,24 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: Inbox deliveries are parked after their last replay attempt
+      - alert: RegistryGitLabNativeInboxParked
+        expr: registry_gitlab_native_inbox{state="parked"} > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Native GitLab webhook receipts require operator review
+      - alert: RegistryArchonReconcileErrors
+        expr: increase(registry_job_runs_total{job="archon_reconcile",outcome="failed"}[15m]) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Archon run status could not be reconciled
+      - alert: RegistryGitLabIssueReconcileErrors
+        expr: increase(registry_job_runs_total{job="gitlab_issue_reconcile",outcome="failed"}[15m]) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: GitLab issue status could not be reconciled
       - alert: RegistryContainmentBacklog
         expr: containment_backlog > 0
         for: 5m

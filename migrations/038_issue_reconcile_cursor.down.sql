@@ -1,0 +1,1 @@
+DROP TABLE gitlab_issue_reconcile_cursor;

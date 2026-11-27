@@ -1,0 +1,1 @@
+"""GitLab infrastructure adapters."""

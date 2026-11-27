@@ -1,0 +1,4 @@
+# Separate opt-in dependency set; the existing Registry runtime remains unchanged.
+fastapi==0.115.12
+uvicorn==0.34.3
+httpx==0.28.1

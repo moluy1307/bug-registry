@@ -1,0 +1,14 @@
+# Optional review overlay. Validate migrations and identity policy before rollout.
+# Use a separate operator credential, never the shared read-only credential.
+services:
+  standalone-gui:
+    environment:
+      REGISTRY_GUI_OPERATOR_USER: ${REGISTRY_GUI_OPERATOR_USER:?set lab operator username}
+      REGISTRY_GUI_OPERATOR_PASSWORD_FILE: /run/secrets/registry_gui_operator_password
+      # Must match the inbox/draft store used by the configured GoClaw worker.
+      REGISTRY_GOCLAW_REVIEW_STORE: ${REGISTRY_GOCLAW_REVIEW_STORE:-production}
+    secrets: [registry_gui_operator_password]
+
+secrets:
+  registry_gui_operator_password:
+    file: ${REGISTRY_GUI_OPERATOR_PASSWORD_PATH:?set separate lab operator password file}

@@ -1,0 +1,11 @@
+# Example overlay for one explicitly scoped jobs worker. Disabled by default;
+# only use after verifying the GitLab origin, project and OCR bot identity.
+services:
+  jobs-example-tenant-example-project:
+    environment:
+      REGISTRY_OCR_RECONCILE: ${REGISTRY_OCR_RECONCILE:-disabled}
+      REGISTRY_OCR_GITLAB_ORIGIN: ${REGISTRY_OCR_GITLAB_ORIGIN:-}
+      REGISTRY_OCR_GITLAB_TOKEN: ${REGISTRY_OCR_GITLAB_TOKEN:-}
+      REGISTRY_OCR_GITLAB_PROJECT_ID: ${REGISTRY_OCR_GITLAB_PROJECT_ID:-}
+      REGISTRY_OCR_GITLAB_AUTHOR_ID: ${REGISTRY_OCR_GITLAB_AUTHOR_ID:-}
+      REGISTRY_OCR_FRESH_SECONDS: ${REGISTRY_OCR_FRESH_SECONDS:-60}

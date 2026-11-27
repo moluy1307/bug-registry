@@ -1,0 +1,19 @@
+# Optional isolated evaluation overlay. It does not replace or expose the API.
+# /health/live confirms only that the process responds, not dependencies.
+services:
+  fastapi-evaluation:
+    profiles: [evaluation]
+    image: ${REGISTRY_FASTAPI_EVALUATION_IMAGE:?set image built with deploy/Dockerfile.fastapi-evaluation}
+    environment:
+      REGISTRY_DATABASE_URL: postgresql://registry:${REGISTRY_DB_PASSWORD:?set database password}@db:5432/registry?connect_timeout=5
+    networks: [registry-db]
+    depends_on: {db: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:56204/health/live',timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: 'no'

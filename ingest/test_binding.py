@@ -17,7 +17,9 @@ class BindingTests(unittest.TestCase):
 
     def test_sanitized_alert_capture_and_duplicate(self):
         from sanitize import assert_safe
-        events = json.loads((Path(__file__).parent.parent / 'fixtures' / 'buzz-replay' / 'alerts.json').read_text(encoding='utf-8'))
+        fixture=Path(__file__).parent.parent / 'fixtures' / 'buzz-replay' / 'alerts.json'
+        if not fixture.exists(): self.skipTest('local Buzz replay fixture unavailable')
+        events = json.loads(fixture.read_text(encoding='utf-8'))
         assert_safe(events)
         self.assertEqual(len(events), 49)
         app = events[0]['pubkey']

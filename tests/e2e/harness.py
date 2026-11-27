@@ -31,8 +31,8 @@ import psycopg  # noqa: E402
 import migrate  # noqa: E402
 
 COMPOSE = HERE / 'db.compose.yaml'
-DB_PORTS = range(56420, 56450)
-STUB_PORTS = range(56450, 56500)
+DB_PORTS = range(int(os.environ.get('BRC_E2E_DB_PORT_START', 56420)), int(os.environ.get('BRC_E2E_DB_PORT_END', 56450)))
+STUB_PORTS = range(int(os.environ.get('BRC_E2E_STUB_PORT_START', 56450)), int(os.environ.get('BRC_E2E_STUB_PORT_END', 56500)))
 _lock = threading.Lock()
 _state = {}
 
@@ -78,7 +78,7 @@ def run_migrations(url, action):
     import contextlib
     import io
     with contextlib.redirect_stdout(io.StringIO()):
-        migrate.run(url, action)
+        migrate.run(url, action, profile='all')
 
 
 def dsn():
@@ -90,7 +90,7 @@ def dsn():
             port = next((p for p in DB_PORTS if _port_free(p)), None)
             if port is None:
                 raise RuntimeError('no free port in 56420-56449 for the e2e database')
-            project = 'brc-e2e-db-' + uuid.uuid4().hex[:8]
+            project = os.environ.get('BRC_E2E_DB_PROJECT_PREFIX', 'brc-e2e-db-') + uuid.uuid4().hex[:8]
             env = dict(os.environ, BRC_E2E_DB_PORT=str(port))
             cmd = ['docker', 'compose', '-p', project, '-f', str(COMPOSE)]
             atexit.register(_down, cmd, env)

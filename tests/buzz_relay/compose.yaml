@@ -1,0 +1,75 @@
+name: ${BRC_RELAY_PROJECT:-brc-relay-proof}
+
+x-rust: &rust
+  image: rust:1-bookworm
+
+services:
+  relay-build:
+    <<: *rust
+    profiles: ["build"]
+    environment:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    working_dir: /work
+    volumes:
+      - ${BUZZ_SOURCE:-../../../buzz}:/source/buzz:ro
+      - ../../identity:/source/identity:ro
+      - relay-build:/work
+      - relay-cargo:/usr/local/cargo
+    entrypoint: ["bash", "-c", "sed 's/\\r$//' /source/identity/build.sh | bash -s -- relay"]
+    networks: [build-egress]
+
+  relay-postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: buzz
+      POSTGRES_PASSWORD: fixture
+      POSTGRES_DB: buzz
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U buzz"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks: [relay-internal]
+
+  relay-redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks: [relay-internal]
+
+  relay:
+    <<: *rust
+    entrypoint: ["/work/buzz/target/debug/buzz-relay"]
+    volumes:
+      - relay-build:/work:ro
+    ports:
+      - "127.0.0.1:${BRC_RELAY_PORT:-56600}:3000"
+    environment:
+      DATABASE_URL: postgres://buzz:fixture@relay-postgres:5432/buzz
+      REDIS_URL: redis://relay-redis:6379
+      RELAY_URL: ${BRC_RELAY_WS_URL:-ws://127.0.0.1:56600}
+      BUZZ_BIND_ADDR: 0.0.0.0:3000
+      BUZZ_AUTO_MIGRATE: "true"
+      BUZZ_GIT_CONFORMANCE_PROBE: "false"
+      BUZZ_MEMBERSHIP_SNAPSHOT_ENABLED: "true"
+      BUZZ_AUDIT_ENABLED: "false"
+      BUZZ_RELAY_PRIVATE_KEY: "0000000000000000000000000000000000000000000000000000000000000002"
+    networks: [relay-internal, relay-egress]
+    depends_on:
+      relay-postgres:
+        condition: service_healthy
+      relay-redis:
+        condition: service_healthy
+
+volumes:
+  relay-build: {}
+  relay-cargo: {}
+
+networks:
+  relay-internal:
+    internal: true
+  relay-egress: {}
+  build-egress: {}

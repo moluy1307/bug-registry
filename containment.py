@@ -195,7 +195,7 @@ class Containment:
                           (*self.scope, gitlab_project_id, mr_id)).fetchall()
         return [r['bug_id'] for r in rows]
 
-    def merge_request_event(self, gitlab_project_id, mr_id, state, event_time, merge_commit=None, revert_commit=None, merged_at=None):
+    def merge_request_event(self, gitlab_project_id, mr_id, state, event_time, merge_commit=None, revert_commit=None, merged_at=None, url=None):
         """Store one normalized MR event. Returns applied, evidence or duplicate.
 
         Events apply in event_time order per MR; a late older one is evidence only. merged and
@@ -218,10 +218,19 @@ class Containment:
         elif state == 'merged':
             revert_commit, merged_at = None, None
         with self.connect() as db:
+            from registry import lock_issue_evidence_scope
+            lock_issue_evidence_scope(db,*self.scope)
             db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', ('|'.join(('mr', *self.scope, gitlab_project_id, mr_id)),))
             self._ensure_mr(db, gitlab_project_id, mr_id)
             current = db.execute('SELECT state,event_time FROM merge_requests WHERE tenant_id=%s AND project_id=%s AND gitlab_project_id=%s AND mr_id=%s FOR UPDATE',
                                  (*self.scope, gitlab_project_id, mr_id)).fetchone()
+            if isinstance(url, str) and url and len(url) <= 1000:
+                # The signed source supplies the link; never construct it from project IDs.
+                # An older delivery must not replace a newer URL, and missing URLs preserve it.
+                db.execute('''UPDATE merge_requests SET url=%s,url_event_time=%s
+                    WHERE tenant_id=%s AND project_id=%s AND gitlab_project_id=%s AND mr_id=%s
+                    AND (url_event_time IS NULL OR url_event_time < %s)''',
+                           (url,event_time,*self.scope,gitlab_project_id,mr_id,event_time))
             if state in ('merged', 'reverted'):
                 old = db.execute('''SELECT revert_commit,merged_at,event_time FROM merge_request_events WHERE tenant_id=%s AND project_id=%s AND gitlab_project_id=%s
                     AND mr_id=%s AND state=%s AND merge_commit=%s''', (*self.scope, gitlab_project_id, mr_id, state, merge_commit)).fetchone()
@@ -269,7 +278,11 @@ class Containment:
     def link_mr(self, bug_id, gitlab_project_id, mr_id, actor, reason, source='adapter', db=None):
         if not all(isinstance(x, str) and x.strip() for x in (gitlab_project_id, mr_id, actor, reason)):
             raise ValueError('link requires project, mr, actor and reason')
-        with (self.connect() if db is None else _Nested(db)) as db:
+        own_transaction = db is None
+        with (self.connect() if own_transaction else _Nested(db)) as db:
+            if own_transaction:
+                from registry import lock_issue_evidence_scope
+                lock_issue_evidence_scope(db,*self.scope)
             self._ensure_mr(db, gitlab_project_id, mr_id)
             if not db.execute('SELECT 1 FROM bugs WHERE tenant_id=%s AND project_id=%s AND id=%s FOR UPDATE', (*self.scope, bug_id)).fetchone():
                 raise ValueError('bug unavailable')
@@ -282,7 +295,11 @@ class Containment:
             return True
 
     def unlink_mr(self, bug_id, gitlab_project_id, mr_id, actor, reason, source='operator', db=None):
-        with (self.connect() if db is None else _Nested(db)) as db:
+        own_transaction = db is None
+        with (self.connect() if own_transaction else _Nested(db)) as db:
+            if own_transaction:
+                from registry import lock_issue_evidence_scope
+                lock_issue_evidence_scope(db,*self.scope)
             if not db.execute('SELECT 1 FROM bugs WHERE tenant_id=%s AND project_id=%s AND id=%s FOR UPDATE', (*self.scope, bug_id)).fetchone():
                 raise ValueError('bug unavailable')
             gone = db.execute('''DELETE FROM bug_merge_requests WHERE tenant_id=%s AND project_id=%s AND bug_id=%s AND gitlab_project_id=%s AND mr_id=%s RETURNING superseded_by_mr_id''',
@@ -303,6 +320,8 @@ class Containment:
         if not all(isinstance(x, str) and x.strip() for x in (actor, reason)):
             raise ValueError('actor and reason required')
         with self.connect() as db:
+            from registry import lock_issue_evidence_scope
+            lock_issue_evidence_scope(db,*self.scope)
             if not db.execute('SELECT 1 FROM bugs WHERE tenant_id=%s AND project_id=%s AND id=%s FOR UPDATE', (*self.scope, bug_id)).fetchone():
                 raise ValueError('bug unavailable')
             links = {(r['gitlab_project_id'], r['mr_id']): r['superseded_by_mr_id'] for r in db.execute(

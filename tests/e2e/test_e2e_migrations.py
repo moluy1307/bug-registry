@@ -25,7 +25,7 @@ BASELINE = '013_deployment_recheck_pending'
 
 
 def names():
-    return list(migrate.migration_files())
+    return list(migrate.migration_files(profile='all'))
 
 
 class MigrationsE2E(unittest.TestCase):
@@ -128,8 +128,9 @@ class MigrationsE2E(unittest.TestCase):
         harness.run_migrations(self.url, 'up')
         for name in reversed([n for n in all_names if n > BASELINE]):
             with self.subTest(migration=name):
-                self.step_down(name)
-                self.assertNotIn(name, self.applied())
+                for later in reversed([n for n in all_names if n >= name]):
+                    self.step_down(later)
+                self.assertEqual(self.applied(), [n for n in all_names if n < name])
                 harness.run_migrations(self.url, 'up')
                 self.assertEqual(self.applied(), all_names)
 

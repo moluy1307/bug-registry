@@ -6,7 +6,10 @@ import pathlib
 import psycopg
 
 ROOT=pathlib.Path(__file__).resolve().parent / 'migrations'
-def migration_files():
+LAB_ONLY=frozenset({'047_goclaw_callback_inbox_lab','048_goclaw_submit_claim_lab',
+                    '056_goclaw_investigation_queue_lab','057_goclaw_solution_draft_lab',
+                    '059_archon_gateway_lab'})
+def migration_files(profile=None):
     files={}
     for up in sorted(ROOT.glob('*.up.sql')):
         name=up.name[:-7]
@@ -14,6 +17,9 @@ def migration_files():
         if not down.is_file(): raise ValueError('missing down migration: '+name)
         files[name]=(up,down)
     if len(list(ROOT.glob('*.down.sql'))) != len(files): raise ValueError('unpaired down migration')
+    profile=profile if profile is not None else os.environ.get('REGISTRY_MIGRATION_PROFILE','production')
+    if profile not in ('all','production'):raise ValueError('invalid migration profile')
+    if profile=='production':files={name:pair for name,pair in files.items() if name not in LAB_ONLY}
     return files
 
 def rollback_names(names, applied, target):
@@ -23,10 +29,10 @@ def rollback_names(names, applied, target):
     cutoff = names.index(target) + 1 if target is not None else 0
     return [name for name in reversed(names[cutoff:]) if name in applied]
 
-def run(dsn, action, target=None):
+def run(dsn, action, target=None, *, profile=None):
     if target is not None and action != 'down':
         raise ValueError('--to is only valid with down')
-    files=migration_files()
+    files=migration_files(profile)
     with psycopg.connect(dsn,autocommit=True,connect_timeout=5) as db:
         db.execute("SELECT pg_advisory_lock(hashtext('registry-migrations'))")
         try:

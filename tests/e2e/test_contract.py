@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 CORE = HERE.parents[1]
 sys.path.insert(0, str(CORE))
 sys.path.insert(0, str(HERE))
-from lifecycle import STATES  # noqa: E402
+from domain.lifecycle import STATES  # noqa: E402
 import containment_model  # noqa: E402
 
 SPEC = yaml.safe_load((CORE / 'api/openapi.yaml').read_text(encoding='utf8'))
@@ -40,7 +40,15 @@ def axis_enums(schema):
 class ContractTest(unittest.TestCase):
     def test_version_and_paths(self):
         self.assertEqual(SPEC['openapi'], '3.1.0')
-        self.assertEqual(len(P), 6)
+        self.assertEqual(set(P), {
+            '/v1/tenants/{tenant}/projects/{project}/alerts/annotate',
+            '/v1/tenants/{tenant}/projects/{project}/occurrences',
+            '/v1/tenants/{tenant}/projects/{project}/bugs/{bug}',
+            '/v1/messages/{channel}/{event}',
+            '/v1/tenants/{tenant}/projects/{project}/decisions',
+            '/v1/tenants/{tenant}/projects/{project}/bugs/{bug}/axes',
+            '/v1/webhooks/{source}',
+        })
 
     def test_merge_request_view_exposes_event_outcome(self):
         event = S['MergeRequest']
@@ -88,9 +96,8 @@ class ContractTest(unittest.TestCase):
         body = probe['responses']['200']['content']['application/json']['schema']
         self.assertEqual(body['properties']['bug_registry'], {'const': True})
         self.assertNotIn('/v1/capabilities', P)
-        caddy = (CORE / 'deploy' / 'Caddyfile').read_text(encoding='utf8')
-        self.assertIn('handle /bug-registry/v1/capabilities', caddy)
-        self.assertIn('{"bug_registry":true}', caddy)
+        self.assertFalse((CORE / 'deploy' / 'Caddyfile').exists())
+        self.assertNotIn('/bug-registry/', (CORE / 'deploy' / 'stack.compose.yaml').read_text(encoding='utf8'))
 
     def test_axes_match_lifecycle_without_deployment(self):
         expected = {k: v for k, v in STATES.items() if k != 'deployment'}

@@ -264,7 +264,13 @@ class Normalizer:
         if not event_time:
             raise ValueError('event time missing')
         pid = str(attrs['id'])
-        payload = {'kind': 'pipeline', 'gitlab_project_id': gp, 'pipeline_id': pid, 'state': state, 'event_time': event_time}
+        payload = {'kind': 'pipeline', 'gitlab_project_id': gp, 'pipeline_id': pid, 'state': state,
+                   'native_status': str(native or 'unknown'), 'event_time': event_time}
+        mr = hook.get('merge_request')
+        if isinstance(mr, dict) and mr.get('iid') is not None:
+            payload['mr_id'] = str(mr['iid'])
+        if attrs.get('url'):
+            payload['url'] = str(attrs['url'])
         return {'deliveries': [(delivery_id('pipeline', gp, pid, event_time, state), payload)], 'supersessions': [],
                 'native_status': native}
 

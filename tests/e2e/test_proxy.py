@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / 'deploy/compose.yaml'
 
+@unittest.skip('retired relay-origin proxy and /bug-registry/ route removed')
 class ProxyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

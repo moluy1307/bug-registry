@@ -4,3 +4,48 @@ __pycache__/
 .env*
 .pytest_cache/
 node_modules/
+.venv/
+venv/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.sqlite
+*.sqlite3
+*.db
+
+# Local replay exports can contain sensitive production-derived material.
+# Already tracked fixtures are unaffected; review them separately before sharing.
+fixtures/prod-replay/
+fixtures/buzz-replay/
+# Deployment rehearsals and run-specific notes are maintained locally.
+deploy/staging/
+docs/*-lab.md
+docs/*-experiment.md
+docs/desktop-n8n-e2e.md
+.lab/
+# Standalone, environment-specific lab runners (not imported by runtime/tests).
+tests/e2e/archon_network_isolation_lab.py
+tests/e2e/desktop_n8n_attach.py
+tests/e2e/gitlab_claim_readback_live.py
+tests/e2e/gitlab_permission_live.py
+tests/e2e/goclaw_mcp_delivery_live.py
+tests/e2e/goclaw_real_worker_live.py
+tests/e2e/goclaw_sender_live.py
+tests/e2e/issue_link_n8n_live.py
+tests/e2e/n8n_dispatch_claim_live.py
+tests/e2e/n8n_gateway_mtls_lab.py
+*.dump
+*.sql.gz
+# Local-only synthetic workflow and isolated Archon/MCP experiments.
+deploy/archon-gateway.lab.compose.yaml
+deploy/n8n/split_lab_workflow.py
+tests/e2e/archon_dispatch_lab.py
+tests/e2e/archon_poll_lab.py
+tests/e2e/mcp_confirm_chain_lab.py
+tests/e2e/mcp_n8n_archon_lab.py
+tests/e2e/test_archon_dispatch_lab.py
+tests/e2e/test_archon_poll_lab.py
+tests/e2e/test_split_lab_workflow.py

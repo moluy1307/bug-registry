@@ -4,10 +4,10 @@
 # Deploy/Dockerfile.dockerignore keeps tests, fixtures and local files out of the image.
 FROM python:3.12-slim-bookworm
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 REGISTRY_MIGRATION_PROFILE=production
 WORKDIR /app
-COPY deploy/requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+COPY deploy/requirements.txt deploy/requirements-fastapi.txt /tmp/
+RUN pip install --no-cache-dir -r /tmp/requirements.txt -r /tmp/requirements-fastapi.txt && rm /tmp/requirements*.txt
 COPY . /app
 # No secret is baked in: every key, password and token comes from the stack environment.
 RUN useradd --system --uid 10001 --no-create-home registry && mkdir -p /state && chown registry /state

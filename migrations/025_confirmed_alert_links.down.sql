@@ -1,0 +1,2 @@
+DROP TRIGGER status_confirmed_alert_links ON confirmed_alert_links;
+DROP TABLE confirmed_alert_links;

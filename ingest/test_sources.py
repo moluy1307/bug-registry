@@ -181,6 +181,12 @@ class GitLabTests(unittest.TestCase):
                          {'scheduled': 'pending', 'running': 'running', 'success': 'passed', 'manual': 'unknown', 'skipped': 'unknown'})
         self.assertEqual(got['success']['event_time'], '2026-11-20T10:09:00Z')
         self.assertEqual(got['running']['event_time'], '2026-11-20T10:00:00Z')
+        linked = hook('success')
+        linked['merge_request'] = {'iid': 7}
+        linked['object_attributes']['url'] = 'https://gitlab.invalid/pipeline/3'
+        normalized = n.handle(linked)['deliveries'][0][1]
+        self.assertEqual((normalized['mr_id'], normalized['native_status']), ('7', 'success'))
+        self.assertEqual(normalized['url'], 'https://gitlab.invalid/pipeline/3')
 
 
 class FakeRegistry:
@@ -237,6 +243,17 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(r.calls[0][1], ('42', '5', 'reverted', datetime(2026, 11, 21, 9, tzinfo=timezone.utc).timestamp(), SHA_FIX, SHA_REVERT,
                                          datetime(2026, 11, 20, 9, tzinfo=timezone.utc).timestamp()))
         self.assertEqual(apply_payload(r, dict(p, mr_id='bad'), lambda *a: [])['reason'], 'merge_request_changed')
+
+    def test_merge_request_url_is_forwarded_when_present(self):
+        class R(FakeRegistry):
+            def merge_request_event(self, *args, **kwargs):
+                self.calls.append(('mr', args, kwargs))
+                return 'applied'
+        r = R()
+        p = {'kind': 'merge_request', 'gitlab_project_id': '42', 'mr_id': '5', 'state': 'opened',
+             'event_time': '2026-11-20T09:00:00Z', 'url': 'https://gitlab.invalid/p/-/merge_requests/5'}
+        apply_payload(r, p, lambda *a: [])
+        self.assertEqual(r.calls[0][2]['url'], p['url'])
 
     def test_inbox_processor_returns_only_after_record_deployment(self):
         order = []
@@ -344,7 +361,9 @@ class ReplayTests(unittest.TestCase):
     def test_fixture_replay_is_order_independent_and_idempotent(self):
         import collections
         from replay import load, notification_loss, project_of, replay
-        captures = load(__import__('replay').HERE.parent / 'fixtures' / 'prod-replay')
+        root=__import__('replay').HERE.parent / 'fixtures' / 'prod-replay'
+        if not root.exists(): self.skipTest('local production-derived replay fixtures unavailable')
+        captures = load(root)
         starts = [c['event']['replay_info']['timerange_start'] for c in captures]
         self.assertEqual(starts, sorted(starts))
         class Mem:

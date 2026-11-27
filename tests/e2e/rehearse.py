@@ -14,12 +14,15 @@ import sys
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[2]
-PROJECT = 'brc-e2e-rh'
-IMAGE = 'brc-e2e-registry:rehearsal'
-PROXY = 'http://127.0.0.1:56440'
+PROJECT = os.environ.get('BRC_E2E_REHEARSAL_PROJECT', 'brc-e2e-rh')
+PORT = os.environ.get('BRC_E2E_REHEARSAL_PORT', '56440')
+IMAGE = os.environ.get('BRC_E2E_REHEARSAL_IMAGE', 'brc-e2e-registry:rehearsal')
+PROXY = os.environ.get('BRC_E2E_REHEARSAL_ORIGIN', f'http://127.0.0.1:{PORT}')
 DB_PASSWORD = 'local-fixture-only'
 SERVICE_KEY = (3).to_bytes(32, 'big').hex()
 ENV = {
+    'BRC_E2E_REHEARSAL_PROJECT': PROJECT,
+    'BRC_E2E_REHEARSAL_PORT': PORT,
     'REGISTRY_IMAGE': IMAGE,
     'REGISTRY_DB_PASSWORD': DB_PASSWORD,
     'REGISTRY_RELAY_ORIGIN': PROXY,

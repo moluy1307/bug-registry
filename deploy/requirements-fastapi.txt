@@ -1,0 +1,3 @@
+# Runtime only; HTTPX is used by the test suite, not the ASGI application.
+fastapi==0.115.12
+uvicorn==0.34.3

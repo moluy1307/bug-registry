@@ -20,11 +20,12 @@ import time
 import psycopg
 from psycopg.types.json import Jsonb
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 import inbox
 from registry import Registry, OccurrenceRejected, resolve_channel
 from security import authorize, authenticate_webhook, Deny, Principal
 from inbox import receive, DeliveryConflict
-from lifecycle import STATES
+from domain.lifecycle import STATES
 from membership import ALLOW, DENY
 
 log = logging.getLogger('registry.server')
@@ -76,29 +77,18 @@ def ingest_scope(handler, body, now=None):
     return tenant, project, names[0]
 
 
-def make_server(dsn, verifier=None, port=0, membership=None, ingest_processor=None):
+def make_server(dsn, verifier=None, port=0, membership=None, ingest_processor=None, issue_permission=None, issue_client=None, claim_permission=None, runtime_metrics=None, membership_wrapped=False):
     """membership is a membership.MembershipAuthority. With one, a bug read or a human write needs
     current membership of a channel bound to the bug (404 when none, 503 when the relay does not
     answer), and /v1/messages/{channel}/{event} is served. Without one, those routes answer 503.
     ingest_processor(db, scope, source, body), when given, processes a new contract delivery inside
     its inbox transaction; without it the receipt stays pending for inbox.replay_pending."""
-    metric_lock=threading.Lock()
-    membership_counts={name: 0 for name in ('allow','deny','unavailable','cap_hit','timeout','cache_hit','cache_miss')}
-    inbox_counts={name: 0 for name in INBOX_COUNTERS}
-    if membership is not None:
-        membership = copy.copy(membership)
-        prior_metrics=getattr(membership, 'metrics', lambda *args: None)
-        def record_metric(name, value):
-            if name in ('membership_cap_hit','membership_timeout','membership_cache_hit','membership_cache_miss'):
-                with metric_lock: membership_counts[name.removeprefix('membership_')] += value
-            prior_metrics(name, value)
-        membership.metrics=record_metric
-    def member_check(method, *args):
-        verdict=method(*args)
-        with metric_lock: membership_counts[verdict if verdict in membership_counts else 'unavailable'] += 1
-        return verdict
-    def count(name):
-        with metric_lock: inbox_counts[name] += 1
+    from api.runtime_metrics import RuntimeMetrics
+    metrics=runtime_metrics or RuntimeMetrics()
+    if not membership_wrapped:membership=metrics.wrap(membership)
+    member_check=metrics.member_check
+    count=metrics.count
+    inbox_counts=metrics.inbox
     class Handler(BaseHTTPRequestHandler):
         def body(self):
             if not hasattr(self,'_body'):
@@ -114,25 +104,110 @@ def make_server(dsn, verifier=None, port=0, membership=None, ingest_processor=No
                 try: self.body()
                 except ValueError: self.close_connection=True
             raw=json.dumps(body,default=str).encode()
-            self.send_response(code); self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+            self.send_response(code); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
         def db_unavailable(self):
             self.server.db_errors += 1
             return self.reply(503,{'error':'database_unavailable'})
         def handle_request(self):
+            if self.path == '/v1/gui-auth-config' and self.command == 'GET':
+                if membership is None or not hasattr(membership, 'member_with_proof'):
+                    return self.reply(404, {'error': 'not_found'})
+                return self.reply(200, {'relay_origin': membership.origin})
             if self.path == '/metrics' and self.command == 'GET':
-                with metric_lock:
-                    raw=''.join('# TYPE registry_membership_%s_total counter\nregistry_membership_%s_total %d\n' % (k,k,v) for k,v in membership_counts.items())
-                    raw+=''.join('# TYPE registry_inbox_%s_total counter\nregistry_inbox_%s_total %d\n' % (k,k,v) for k,v in inbox_counts.items())
-                from containment import metrics_text
-                raw=(raw+metrics_text()).encode()
+                raw=metrics.render()
                 self.send_response(200); self.send_header('Content-Type','text/plain; version=0.0.4'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
                 return
             webhook=re.fullmatch(r'/v1/webhooks/([\w-]+)',self.path)
+            if self.path == '/v1/integrations/gitlab-issue-link' and self.command == 'POST':
+                return self.gitlab_issue_link()
+            if self.path == '/v1/integrations/issue-dispatch-claim' and self.command == 'POST':
+                return self.issue_dispatch_claim()
+            if self.path == '/v1/integrations/issue-dispatch-authorize' and self.command == 'POST':
+                return self.issue_dispatch_authorize()
+            if self.path == '/v1/integrations/goclaw-mcp-observation' and self.command == 'POST':
+                return self.mcp_observation()
+            if self.path == '/v1/integrations/goclaw-callback' and self.command == 'POST':
+                return self.goclaw_callback()
+            operator_link=re.fullmatch(r'/v1/tenants/([\w-]+)/projects/([\w-]+)/channels/([\w-]+)/bugs/([\w-]+)/issue-links',self.path)
+            if operator_link and self.command=='POST':return self.operator_issue_link(*operator_link.groups())
+            observation_confirm=re.fullmatch(r'/v1/tenants/([\w-]+)/projects/([\w-]+)/channels/([\w-]+)/bugs/([\w-]+)/observations/confirm',self.path)
+            if observation_confirm and self.command=='POST':return self.operator_observation_confirm(*observation_confirm.groups())
+            claim_release=re.fullmatch(r'/v1/tenants/([\w-]+)/projects/([\w-]+)/channels/([\w-]+)/bugs/([\w-]+)/claims/([\w-]+)/release',self.path)
+            if claim_release and self.command=='POST':return self.operator_claim_release(*claim_release.groups())
             if webhook and self.command=='POST':
+                if webhook.group(1) == 'gitlab-native': return self.gitlab_native_webhook()
+                if webhook.group(1) == 'gitlab_native': return self.reply(404,{'error':'not_found'})
                 return self.webhook(webhook.group(1))
+            annotation=re.fullmatch(r'/v1/tenants/([\w-]+)/projects/([\w-]+)/alerts/annotate',self.path)
+            if annotation and self.command=='POST': return self.annotation(*annotation.groups())
             message=re.fullmatch(r'/v1/messages/([\w-]+)/([\w-]+)',self.path)
             if message and self.command=='GET':
                 return self.message_lookup(*message.groups())
+            gui_snapshot=re.fullmatch(r'/v1/tenants/([\w-]+)/projects/([\w-]+)/channels/([\w-]+)/bugs/([\w-]+)/snapshot',self.path)
+            if gui_snapshot and self.command=='GET':
+                tenant,project,channel,bug=gui_snapshot.groups()
+                principal=authorize(verifier,self,tenant,project)
+                if isinstance(principal,Deny):
+                    if principal.reason == 'forbidden': return self.reply(404,{'error':'not_found'})
+                    return self.reply(503 if principal.reason in UNAVAILABLE else 401,{'error':principal.reason})
+                if membership is None: return self.reply(503,{'error':'membership_unavailable'})
+                try:
+                    from registry import resolve_channel
+                    from status_message.snapshot import read_snapshot
+                    if resolve_channel(dsn,channel)!=(tenant,project): return self.reply(404,{'error':'not_found'})
+                    verdict=(member_check(membership.member_with_proof,principal.actor,channel,self.headers)
+                             if hasattr(membership,'member_with_proof')
+                             else member_check(membership.any_member,principal.actor,[channel]))
+                    if verdict == DENY: return self.reply(404,{'error':'not_found'})
+                    if verdict != ALLOW: return self.reply(503,{'error':'membership_unavailable'})
+                    store=Registry(dsn,tenant,project); bug=_uuid(bug)
+                    # List entries are canonical; bindings can still point at an
+                    # older merged bug. Authorize only through this channel's
+                    # bindings after resolving both sides to the canonical bug.
+                    with store.connect() as db:
+                        visible=db.execute('''SELECT 1 FROM message_bindings m
+                            WHERE m.tenant_id=%s AND m.project_id=%s AND m.channel_id=%s
+                            AND status_canonical(m.tenant_id,m.project_id,m.bug_id)=
+                                status_canonical(m.tenant_id,m.project_id,%s::uuid)
+                            LIMIT 1''',(tenant,project,channel,bug)).fetchone()
+                    if not visible: return self.reply(404,{'error':'not_found'})
+                    result=read_snapshot(store,bug,channel_id=channel)
+                    if not result: return self.reply(404,{'error':'not_found'})
+                    for axis in result['axes'].values():
+                        if axis.get('needs_reconcile',False): axis['state']=None
+                    return self.reply(200,result)
+                except (ValueError,TypeError): return self.reply(400,{'error':'invalid_request'})
+                except psycopg.Error: return self.db_unavailable()
+            target = urlsplit(self.path)
+            bug_list=re.fullmatch(r'/v1/tenants/([\w-]+)/projects/([\w-]+)/channels/([\w-]+)/bugs',target.path)
+            if bug_list and self.command=='GET':
+                tenant,project,channel=bug_list.groups()
+                try:
+                    params=parse_qs(target.query,keep_blank_values=True,strict_parsing=True)
+                    if set(params)-{'limit','before'} or any(len(v)!=1 for v in params.values()): raise ValueError()
+                    limit_text=params.get('limit',['100'])[0]; before_text=params.get('before',[None])[0]
+                    if not re.fullmatch(r'[1-9][0-9]{0,2}',limit_text): raise ValueError()
+                    limit=int(limit_text)
+                    if limit>100 or (before_text is not None and not re.fullmatch(r'[1-9][0-9]{0,17}',before_text)): raise ValueError()
+                    before=int(before_text) if before_text else 9223372036854775807
+                except ValueError: return self.reply(400,{'error':'invalid_request'})
+                principal=authorize(verifier,self,tenant,project)
+                if isinstance(principal,Deny):
+                    if principal.reason == 'forbidden': return self.reply(404,{'error':'not_found'})
+                    return self.reply(503 if principal.reason in UNAVAILABLE else 401,{'error':principal.reason})
+                if membership is None: return self.reply(503,{'error':'membership_unavailable'})
+                try:
+                    store=Registry(dsn,tenant,project)
+                    from registry import resolve_channel
+                    if resolve_channel(dsn,channel)!=(tenant,project): return self.reply(404,{'error':'not_found'})
+                    verdict=(member_check(membership.member_with_proof,principal.actor,channel,self.headers)
+                             if hasattr(membership,'member_with_proof')
+                             else member_check(membership.any_member,principal.actor,[channel]))
+                    if verdict == DENY: return self.reply(404,{'error':'not_found'})
+                    if verdict != ALLOW: return self.reply(503,{'error':'membership_unavailable'})
+                    from api.channel_list import list_channel
+                    return self.reply(200,list_channel(store,tenant,project,channel,before,limit))
+                except psycopg.Error: return self.db_unavailable()
             match=re.fullmatch(r'/v1/tenants/([\w-]+)/projects/([\w-]+)/(occurrences|bugs/([\w-]+)(/axes)?|decisions)',self.path)
             if not match: return self.reply(404,{'error':'not_found'})
             tenant, project, route, bug, axes_route = match.groups()
@@ -165,6 +240,58 @@ def make_server(dsn, verifier=None, port=0, membership=None, ingest_processor=No
             except NotFound: return self.reply(404,{'error':'not_found'})
             except (ValueError,KeyError,TypeError): return self.reply(400,{'error':'invalid_request'})
             except psycopg.Error: return self.db_unavailable()
+        def goclaw_callback(self):
+            from api.goclaw_http_boundary import goclaw_callback
+            status,result=goclaw_callback(dsn,self.headers,self.body)
+            if result.get('error')=='database_unavailable':self.server.db_errors+=1
+            return self.reply(status,result)
+        def mcp_observation(self):
+            from api.goclaw_http_boundary import mcp_observation
+            status,result=mcp_observation(dsn,self.headers,self.body)
+            if result.get('error')=='database_unavailable':self.server.db_errors+=1
+            return self.reply(status,result)
+        def _operator_operations(self):
+            from api.operator_operations import OperatorOperations
+            return OperatorOperations(dsn,verifier,membership,issue_permission,issue_client,claim_permission,member_check,self.headers,self.body,self.command,self.path)
+        def _operator_shared(self,name,*args):
+            status,result=getattr(self._operator_operations(),name)(*args)
+            if result.get('error')=='database_unavailable':self.server.db_errors+=1
+            return self.reply(status,result)
+        def operator_claim_release(self,*args):return self._operator_shared('operator_claim_release',*args)
+        def operator_observation_confirm(self,*args):return self._operator_shared('operator_observation_confirm',*args)
+        def operator_issue_link(self,*args):return self._operator_shared('operator_issue_link',*args)
+        def issue_dispatch_claim(self):
+            from api.issue_dispatch_http import issue_dispatch_claim
+            return self._dispatch_shared(issue_dispatch_claim)
+        def issue_dispatch_authorize(self):
+            from api.issue_dispatch_http import issue_dispatch_authorize
+            return self._dispatch_shared(issue_dispatch_authorize)
+        def _dispatch_shared(self, operation):
+            try: body=self.body()
+            except ValueError: body=None
+            status,result=operation(dsn,self.headers,body)
+            if result.get('error')=='database_unavailable':self.server.db_errors+=1
+            return self.reply(status,result)
+        def gitlab_issue_link(self):
+            from api.gitlab_issue_http import gitlab_issue_link
+            status,result=gitlab_issue_link(dsn,self.headers,self.body)
+            return self.reply(status,result)
+
+        def gitlab_native_webhook(self):
+            from api.gitlab_native_inbox import receive as receive_native
+            try:
+                headers=[]
+                for name in ('X-Gitlab-Token','X-Gitlab-Event-UUID','X-Gitlab-Event'):
+                    values=self.headers.get_all(name) or []
+                    if len(values)!=1: raise PermissionError('headers')
+                    headers.append(values[0])
+                result=receive_native(dsn,*headers,self.body())
+                return self.reply(200,result)
+            except LookupError: return self.reply(404,{'error':'not_found'})
+            except DeliveryConflict: return self.reply(409,{'error':'delivery_conflict'})
+            except PermissionError: return self.reply(403,{'error':'forbidden'})
+            except (ValueError,TypeError): return self.reply(400,{'error':'invalid_request'})
+            except psycopg.Error: return self.db_unavailable()
         def webhook(self, source):
             try:
                 body=self.body()
@@ -188,6 +315,25 @@ def make_server(dsn, verifier=None, port=0, membership=None, ingest_processor=No
             except Exception:
                 log.exception('inbox delivery failed before commit')
                 return self.reply(503,{'error':'inbox_unavailable'})
+        def annotation(self, tenant, project):
+            try:
+                body = self.body()
+                ingest_tenant, ingest_project, source = ingest_scope(self, body)
+            except ValueError: return self.reply(401, {'error': 'unauthenticated'})
+            except PermissionError as exc:
+                return self.reply(403 if str(exc) == 'forbidden' else 401, {'error': str(exc)})
+            if (ingest_tenant, ingest_project) != (tenant, project): return self.reply(403, {'error': 'forbidden'})
+            environment = os.environ.get('REGISTRY_INGEST_' + source.upper() + '_ENVIRONMENT', '').strip()
+            if not environment: return self.reply(503, {'error': 'environment_unavailable'})
+            try:
+                data = json.loads(body)
+            except (ValueError, TypeError): return self.reply(400, {'error': 'invalid_request'})
+            from api.alert_annotation import annotate
+            gui_origin = os.environ.get('REGISTRY_GUI_ORIGIN', '').strip()
+            gui_channel = os.environ.get('REGISTRY_GUI_CHANNEL_ID', '').strip()
+            status, result = annotate(Registry(dsn, tenant, project), data, environment=environment,
+                                      gui_origin=gui_origin, gui_channel=gui_channel)
+            return self.reply(status, result)
         def occurrence(self, tenant, project):
             try:
                 body=self.body()
@@ -205,97 +351,23 @@ def make_server(dsn, verifier=None, port=0, membership=None, ingest_processor=No
                 return self.reply(201,result)
             except (OccurrenceRejected,ValueError,KeyError,TypeError): return self.reply(400,{'error':'invalid_request'})
             except psycopg.Error: return self.db_unavailable()
-        def remembered(self, db, store, principal, route, subject, key, body_hash):
-            """The stored response of this idempotency key, a conflict, or None for a new key."""
-            scope=(store.tenant_id,store.project_id,principal.actor,route,subject,key)
-            db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',('|'.join(('idempotency',*scope)),))
-            row=db.execute('SELECT body_hash,response FROM idempotency_keys WHERE tenant_id=%s AND project_id=%s AND principal=%s AND route=%s AND subject=%s AND idempotency_key=%s',scope).fetchone()
-            if row is None: return None
-            if row['body_hash'] != body_hash:
-                raise Conflict({'code':'idempotency_conflict','existing_decision':None} if route == 'decisions' else {'code':'idempotency_conflict'})
-            return dict(row['response'],result='duplicate')
-        def remember(self, db, store, principal, route, subject, key, body_hash, response):
-            db.execute('INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',
-                (store.tenant_id,store.project_id,principal.actor,route,subject,key,body_hash,Jsonb(response),time.time()))
-        def observation(self, store, principal, bug):
-            key=_idempotency_key(self)
-            raw=self.body(); data=json.loads(raw)
-            if not isinstance(data,dict) or set(data) - {'axis','state','client_observed_at','details'}: raise ValueError('invalid observation')
-            axis,state,details=data['axis'],data['state'],data['details']
-            if axis not in HUMAN_AXES or state not in STATES[axis] or not isinstance(details,dict): raise ValueError('invalid observation')
-            client_time=data.get('client_observed_at')
-            if client_time is not None and (isinstance(client_time,bool) or not isinstance(client_time,(int,float))): raise ValueError('invalid client time')
-            body_hash=hashlib.sha256(raw).hexdigest()
-            with store.connect() as db:
-                stored=self.remembered(db,store,principal,'axes',bug,key,body_hash)
-                if stored is not None: return self.reply(200,stored)
-                # Receive time and sequence are assigned here; the client's time is kept as information.
-                sequence=db.execute("SELECT nextval('human_observation_seq') AS n").fetchone()['n']
-                details=dict(details, actor=principal.actor, **({'client_observed_at':client_time} if client_time is not None else {}))
-                outcome=store._axis_outcome(db,bug,axis,state,'human',time.time(),sequence,details,'')
-                if outcome in ('invalid','future'): raise ValueError('observation rejected')
-                response={'result':'applied' if outcome in ('applied','tie_kept') else 'stale'}
-                self.remember(db,store,principal,'axes',bug,key,body_hash,response)
-            return self.reply(200,response)
-        def decision(self, store, principal):
-            raw=self.body(); data=json.loads(raw)
-            if not isinstance(data,dict) or set(data) != {'occurrence_id','bug_id','decision','evidence'}: raise ValueError('invalid decision')
-            occurrence_id,bug_id=_uuid(data['occurrence_id']),_uuid(data['bug_id'])
-            evidence=data['evidence']
-            if data['decision'] not in ('confirm','reject') or not isinstance(evidence,dict) or not isinstance(evidence.get('reason'),str) or not evidence['reason'].strip():
-                raise ValueError('invalid decision')
-            if membership is None: return self.reply(503,{'error':'membership_unavailable'})
-            scope=(store.tenant_id,store.project_id)
-            with store.connect() as db:
-                occurrence=db.execute('SELECT bug_id FROM occurrences WHERE tenant_id=%s AND project_id=%s AND id=%s',(*scope,occurrence_id)).fetchone()
-            if not occurrence or not store.get(bug_id): raise NotFound()
-            for subject in (str(occurrence['bug_id']),bug_id):
-                verdict=member_check(membership.any_member,principal.actor,store.bound_channels(subject))
-                if verdict == DENY: raise NotFound()
-                if verdict != ALLOW: return self.reply(503,{'error':'membership_unavailable'})
-            key=_idempotency_key(self)
-            body_hash=hashlib.sha256(raw).hexdigest()
-            with store.connect() as db:
-                stored=self.remembered(db,store,principal,'decisions',occurrence_id,key,body_hash)
-                if stored is not None: return self.reply(200,stored)
-                # Hold the occurrence row so a concurrent decision cannot slip between check and write.
-                db.execute('SELECT 1 FROM occurrences WHERE tenant_id=%s AND project_id=%s AND id=%s FOR UPDATE',(*scope,occurrence_id))
-                existing=db.execute("""SELECT occurrence_id,bug_id,decision,evidence,actor FROM candidates WHERE tenant_id=%s AND project_id=%s AND occurrence_id=%s
-                    AND (decision='confirm' OR (bug_id=%s AND decision IS NOT NULL)) ORDER BY decision='confirm' DESC LIMIT 1""",(*scope,occurrence_id,bug_id)).fetchone()
-                if existing is not None:
-                    raise Conflict({'code':'already_decided','existing_decision':self.visible_decision(store,principal,existing,bug_id)})
-                try:
-                    store._decide(db,occurrence_id,bug_id,data['decision'],evidence,principal,expected_occurrence_bug=occurrence['bug_id'])
-                except ValueError as exc:
-                    if str(exc) in ('occurrence unavailable','candidate unavailable'): raise NotFound()
-                    if str(exc) == 'occurrence already confirmed': raise Conflict({'code':'already_decided','existing_decision':None})
-                    raise
-                response={'result':'applied'}
-                self.remember(db,store,principal,'decisions',occurrence_id,key,body_hash,response)
-            return self.reply(200,response)
-        def visible_decision(self, store, principal, row, checked_bug):
-            """The existing decision, only when its bug is readable by the caller (else null)."""
-            if str(row['bug_id']) != checked_bug and member_check(membership.any_member,principal.actor,store.bound_channels(str(row['bug_id']))) != ALLOW:
-                return None
-            return {'occurrence_id':str(row['occurrence_id']),'bug_id':str(row['bug_id']),'decision':row['decision'],
-                    'evidence':row['evidence'] or {},'actor':row['actor'] or ''}
+        def _human_operations(self):
+            from api.human_operations import HumanOperations
+            return HumanOperations(self.body(),self.headers,membership,member_check)
+        def observation(self,store,principal,bug):
+            status,result=self._human_operations().observation(store,principal,bug)
+            return self.reply(status,result)
+        def decision(self,store,principal):
+            status,result=self._human_operations().decision(store,principal)
+            return self.reply(status,result)
         def message_lookup(self, channel, event):
-            """Bindings of one Buzz message, for a current member of its channel. Scope comes from
-            the channel on the server; a principal of another scope gets the same 404."""
-            if verifier is None or membership is None: return self.reply(503,{'error':'membership_unavailable'})
-            try: principal=verifier.verify(self)
-            except Exception: return self.reply(503,{'error':'verifier_unavailable'})
-            if isinstance(principal,Deny):
-                return self.reply(503 if principal.reason in UNAVAILABLE else 401,{'error':principal.reason})
-            if not isinstance(principal,Principal): return self.reply(503,{'error':'verifier_invalid'})
-            try: scope=resolve_channel(dsn,channel)
-            except psycopg.Error: return self.db_unavailable()
-            if scope is None or scope != (principal.tenant_id,principal.project_id): return self.reply(404,{'error':'not_found'})
-            verdict=member_check(membership.member,principal.actor,channel)
-            if verdict == DENY: return self.reply(404,{'error':'not_found'})
-            if verdict != ALLOW: return self.reply(503,{'error':'membership_unavailable'})
-            bugs=Registry(dsn,*scope).message_bugs(channel,event)
-            return self.reply(200,{'bindings':[{'tenant_id':scope[0],'project_id':scope[1],'bug_id':b} for b in bugs]})
+            from api.message_lookup import lookup
+            class CountedMembership:
+                def member(_self, actor, target): return member_check(membership.member, actor, target)
+            authority=CountedMembership() if membership is not None else None
+            status,result=lookup(dsn,verifier,authority,self,channel,event)
+            if result.get('error')=='database_unavailable':self.server.db_errors += 1
+            return self.reply(status,result)
         do_GET=handle_request
         do_POST=handle_request
         def log_message(self,*args): pass
@@ -327,7 +399,12 @@ def build_runtime_from_env(environ=None, dsn=None):
     from membership import MembershipAuthority
     dsn = dsn or env.get('REGISTRY_DATABASE_URL', '')
     if not dsn: raise ValueError('REGISTRY_DATABASE_URL required for the replay store')
-    verifier = ServedVerifier(dsn, origin, env.get('REGISTRY_PATH_PREFIX', '/bug-registry/'))
+    client_origin = env.get('REGISTRY_GUI_PUBLIC_ORIGIN', '').strip() or origin
+    verifier = ServedVerifier(dsn, client_origin, env.get('REGISTRY_PATH_PREFIX', '/bug-registry/'))
+    if env.get('REGISTRY_MEMBERSHIP_MODE', '').strip() == 'viewer':
+        from identity.viewer_membership import ViewerMembership
+        return verifier, ViewerMembership(origin, env.get('REGISTRY_RELAY_PUBKEY', '').strip(),
+                                          float(env.get('REGISTRY_MEMBERSHIP_TIMEOUT', '1.0')))
     service_key = env.get('REGISTRY_SERVICE_KEY', '').strip()
     if not service_key:
         log.warning('REGISTRY_SERVICE_KEY is empty: membership is unavailable and client routes answer 503')
@@ -356,6 +433,14 @@ def purge_replay_forever(verifier, interval=60.0, stop=None):
 if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO)
     _verifier, _membership = build_runtime_from_env()
+    from identity.claim_authority import from_env as claim_authority_from_env
+    _claim_authority = claim_authority_from_env(os.environ)
+    from infrastructure.gitlab.operator_permission import from_env as issue_authority_from_env
+    _issue_permission, _issue_client = issue_authority_from_env(os.environ)
+    if _issue_permission is not None and (_verifier is None or _membership is None or not hasattr(_membership,'member_with_proof')):
+        raise ValueError('issue linking requires viewer-signed membership and verifier')
+    if _claim_authority is not None and (_verifier is None or _membership is None or not hasattr(_membership,'member_with_proof')):
+        raise ValueError('claim release requires viewer-signed membership and verifier')
     if _verifier is not None:
         threading.Thread(target=purge_replay_forever, args=(_verifier,), daemon=True).start()
     make_server(
@@ -363,4 +448,7 @@ if __name__ == '__main__':
         verifier=_verifier,
         port=int(os.environ.get('REGISTRY_PORT', '56203')),
         membership=_membership,
+        claim_permission=_claim_authority,
+        issue_permission=_issue_permission,
+        issue_client=_issue_client,
     ).serve_forever()

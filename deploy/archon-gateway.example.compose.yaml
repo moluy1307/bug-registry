@@ -1,0 +1,43 @@
+# Design template only. Do not deploy until the deployment checklist is passed.
+services:
+  archon-gateway:
+    image: ${REGISTRY_IMAGE:?}
+    command: ["python", "-m", "api.archon_gateway_http"]
+    environment:
+      REGISTRY_DATABASE_URL_FILE: /run/secrets/registry_dsn
+      REGISTRY_TENANT_ID: ${REGISTRY_TENANT_ID:?}
+      REGISTRY_PROJECT_ID: ${REGISTRY_PROJECT_ID:?}
+      REGISTRY_ARCHON_GATEWAY_TOKEN_FILE: /run/secrets/gateway_token
+      REGISTRY_GATEWAY_TLS_CERT_FILE: /run/secrets/gateway_cert
+      REGISTRY_GATEWAY_TLS_KEY_FILE: /run/secrets/gateway_key
+      REGISTRY_GATEWAY_CLIENT_CA_FILE: /run/secrets/caller_ca
+      REGISTRY_ARCHON_CA_FILE: /run/secrets/archon_ca
+      REGISTRY_ARCHON_CLIENT_CERT_FILE: /run/secrets/archon_client_cert
+      REGISTRY_ARCHON_CLIENT_KEY_FILE: /run/secrets/archon_client_key
+      REGISTRY_ARCHON_TOKEN_FILE: /run/secrets/archon_token
+      REGISTRY_GOCLAW_REVIEW_STORE: production
+      REGISTRY_ARCHON_HOST: ${REGISTRY_ARCHON_HOST:?}
+      REGISTRY_ARCHON_PORT: ${REGISTRY_ARCHON_PORT:-443}
+      REGISTRY_ARCHON_WORKFLOW: ${REGISTRY_ARCHON_WORKFLOW:?}
+      REGISTRY_ARCHON_CONVERSATION: ${REGISTRY_ARCHON_CONVERSATION:?}
+    secrets: [registry_dsn, gateway_token, gateway_cert, gateway_key, caller_ca, archon_ca, archon_client_cert, archon_client_key, archon_token]
+    networks: [registry-db, gateway-ingress, archon-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: on-failure:3
+    # No published port: ingress proxy must be attached to gateway-ingress.
+networks:
+  registry-db: {external: true, name: "${REGISTRY_DB_NETWORK:?}"}
+  gateway-ingress: {external: true, name: "${REGISTRY_GATEWAY_INGRESS_NETWORK:?}"}
+  archon-egress: {external: true, name: "${REGISTRY_ARCHON_EGRESS_NETWORK:?}"}
+secrets:
+  registry_dsn: {file: "${REGISTRY_DSN_FILE:?}"}
+  gateway_token: {file: "${REGISTRY_GATEWAY_TOKEN_FILE:?}"}
+  gateway_cert: {file: "${REGISTRY_GATEWAY_CERT_FILE:?}"}
+  gateway_key: {file: "${REGISTRY_GATEWAY_KEY_FILE:?}"}
+  caller_ca: {file: "${REGISTRY_GATEWAY_CALLER_CA_FILE:?}"}
+  archon_ca: {file: "${REGISTRY_ARCHON_CA_FILE:?}"}
+  archon_client_cert: {file: "${REGISTRY_ARCHON_CLIENT_CERT_FILE:?}"}
+  archon_client_key: {file: "${REGISTRY_ARCHON_CLIENT_KEY_FILE:?}"}
+  archon_token: {file: "${REGISTRY_ARCHON_TOKEN_FILE:?}"}

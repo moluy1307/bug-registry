@@ -14,9 +14,9 @@ from pathlib import Path
 CORE = Path(__file__).resolve().parents[2]
 LAYOUT = CORE / 'deploy/stack.compose.yaml'
 ENV = {'REGISTRY_IMAGE': 'brc-e2e-layout-check:none', 'REGISTRY_DB_PASSWORD': 'layout-check-only',
-       'REGISTRY_RELAY_ORIGIN': 'https://relay.example.invalid', 'REGISTRY_SERVICE_KEY': '00' * 31 + '03'}
-REQUIRED = ('REGISTRY_IMAGE', 'REGISTRY_DB_PASSWORD', 'REGISTRY_RELAY_ORIGIN', 'REGISTRY_SERVICE_KEY')
-SECRETS = ('REGISTRY_DB_PASSWORD', 'REGISTRY_SERVICE_KEY', 'REGISTRY_WEBHOOK_GITLAB', 'REGISTRY_WEBHOOK_N8N', 'REGISTRY_GRAYLOG_TOKEN', 'REGISTRY_GITLAB_TOKEN')
+       'REGISTRY_BUZZ_RELAY_URL': 'ws://127.0.0.1:56600', 'REGISTRY_BOT_SECRET_KEY': '00' * 31 + '02'}
+REQUIRED = ('REGISTRY_IMAGE', 'REGISTRY_DB_PASSWORD', 'REGISTRY_BUZZ_RELAY_URL', 'REGISTRY_BOT_SECRET_KEY')
+SECRETS = ('REGISTRY_DB_PASSWORD', 'REGISTRY_BOT_SECRET_KEY', 'REGISTRY_WEBHOOK_GITLAB', 'REGISTRY_WEBHOOK_N8N', 'REGISTRY_GRAYLOG_TOKEN', 'REGISTRY_GITLAB_TOKEN')
 
 
 def render(env, profiles=('ops',)):
@@ -70,12 +70,25 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual([v['source'] for v in db['volumes']], ['registry-pgdata'])
         self.assertIn('@sha256:', db['image'])
 
-    def test_api_reaches_only_its_database_and_the_relay_network(self):
+    def test_private_ingest_api_reaches_only_its_database_and_ingest_network(self):
         api = self.services['api']
-        self.assertEqual(set(api['networks']), {'registry-db', 'relay-proxy'})
-        self.assertEqual(api['command'], ['python', 'deploy/bind.py', 'server.py'])
-        self.assertEqual(api['environment']['REGISTRY_PATH_PREFIX'], '/bug-registry/')
+        self.assertEqual(set(api['networks']), {'registry-db', 'ingest'})
+        self.assertTrue(self.config['networks']['ingest']['internal'])
+        self.assertNotIn('ports', api)
+        self.assertEqual(api['command'], ['uvicorn', 'api.fastapi_runtime:app', '--host', '0.0.0.0', '--port', '56203', '--no-server-header', '--no-proxy-headers'])
         self.assertIn('connect_timeout=5', api['environment']['REGISTRY_DATABASE_URL'])
+
+    def test_one_scoped_status_worker_per_scope_uses_relay_egress(self):
+        status = {k: v for k, v in self.services.items() if k.startswith('status-')}
+        scopes = lambda group: sorted((w['environment']['REGISTRY_TENANT_ID'], w['environment']['REGISTRY_PROJECT_ID']) for w in group.values())
+        self.assertEqual(scopes(status), scopes(self.workers))
+        for name, worker in status.items():
+            self.assertEqual(worker['command'], ['python', '-m', 'status_message'], name)
+            self.assertEqual(set(worker['networks']), {'registry-db', 'relay-egress'}, name)
+            self.assertEqual(worker['restart'], 'on-failure:3', name)
+            self.assertNotIn('ports', worker, name)
+            self.assertEqual(worker['environment']['REGISTRY_BUZZ_RELAY_URL'], ENV['REGISTRY_BUZZ_RELAY_URL'], name)
+            self.assertEqual(worker['environment']['REGISTRY_BOT_SECRET_KEY'], ENV['REGISTRY_BOT_SECRET_KEY'], name)
 
     def test_migrations_run_only_when_asked(self):
         self.assertEqual(self.services['migrate']['profiles'], ['ops'])

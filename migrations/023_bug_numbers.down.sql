@@ -1,0 +1,12 @@
+DROP TRIGGER status_axis_events ON axis_events;
+DROP TRIGGER status_candidates ON candidates;
+DROP TRIGGER status_deployments ON bug_deployments;
+DROP TRIGGER status_occurrences ON occurrences;
+DROP TRIGGER status_bindings ON message_bindings;
+DROP TRIGGER status_axes ON axes;
+DROP FUNCTION queue_status_change();
+DROP TRIGGER bugs_assign_number ON bugs;
+DROP FUNCTION assign_bug_number();
+ALTER TABLE bugs DROP CONSTRAINT bugs_scope_number_unique;
+ALTER TABLE bugs DROP COLUMN bug_number;
+DROP TABLE bug_number_counters;
